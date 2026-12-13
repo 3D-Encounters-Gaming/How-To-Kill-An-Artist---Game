@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>How to Kill an Artist</title>
+<style>
+:root{--ink:#e9e3dc;--muted:#9b9698;--violet:#b28cff;--panel:rgba(15,14,22,.88)}
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#090910;color:var(--ink);font-family:Inter,Segoe UI,Arial,sans-serif}
+canvas{display:block;width:100vw;height:100vh;image-rendering:pixelated;cursor:crosshair}
+#hud{position:fixed;inset:0;pointer-events:none;padding:18px;display:flex;justify-content:space-between;align-items:flex-start}
+.panel{background:var(--panel);border:1px solid #ffffff20;box-shadow:0 10px 40px #0008;backdrop-filter:blur(10px);border-radius:12px;padding:12px 15px;max-width:min(360px,45vw)}
+.kicker{font-size:10px;letter-spacing:2px;color:var(--violet);font-weight:800;text-transform:uppercase}
+h1{font-size:18px;margin:4px 0 8px;letter-spacing:.3px}
+#objective{font-size:12px;color:#ddd;line-height:1.45}
+#stats{font-size:11px;color:var(--muted);margin-top:9px;display:flex;gap:12px;flex-wrap:wrap}
+#right{display:flex;flex-direction:column;gap:9px;align-items:flex-end}
+#map{width:142px;height:142px;border-radius:10px;border:1px solid #ffffff30;background:#0c0b12}
+#hint{font-size:11px;color:#d7c9ff;text-align:right;max-width:220px;line-height:1.4}
+#toast{position:fixed;left:50%;bottom:95px;transform:translateX(-50%);padding:11px 17px;background:#14111eeF;border:1px solid #b28cff70;border-radius:9px;color:#eee;font-size:13px;opacity:0;transition:opacity .25s;pointer-events:none;max-width:80vw;text-align:center}
+#dialog{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);width:min(650px,92vw);padding:16px 20px;background:rgba(12,11,18,.95);border:1px solid #b28cff66;border-radius:12px;display:none;box-shadow:0 12px 50px #000b}
+#dialog strong{color:#c7aaff;letter-spacing:1px;font-size:11px;text-transform:uppercase}
+#dialog p{margin:7px 0 0;line-height:1.5;font-size:14px}
+#controls{position:fixed;left:18px;bottom:16px;color:#aaa;font-size:10px;letter-spacing:.5px;pointer-events:none;text-shadow:0 2px 4px #000}
+#start{position:fixed;inset:0;background:radial-gradient(ellipse at 50% 42%,#28203b 0%,#100f18 48%,#08080d 100%);display:flex;align-items:center;justify-content:center;z-index:5}
+#start .card{width:min(650px,90vw);padding:42px 42px 35px;border:1px solid #ffffff25;background:#0d0c14d9;box-shadow:0 25px 100px #000b;border-radius:18px}
+#start h2{font-size:clamp(35px,7vw,66px);line-height:.92;letter-spacing:-2px;margin:13px 0 15px;max-width:550px}
+#start h2 span{color:#b28cff}
+#start p{color:#bbb;line-height:1.6;max-width:510px;font-size:14px}
+#start button{border:0;border-radius:7px;padding:13px 22px;background:#b28cff;color:#130e1d;font-weight:900;letter-spacing:1px;cursor:pointer;margin-top:14px}
+#start small{display:block;color:#777;margin-top:17px}
+#journal{position:fixed;inset:0;background:#08080deF;z-index:4;display:none;align-items:center;justify-content:center}
+#journal .sheet{width:min(700px,90vw);max-height:80vh;overflow:auto;padding:26px;background:#15121e;border:1px solid #b28cff55;border-radius:14px}
+#journal h2{margin-top:0;color:#c7aaff}#journal li{margin:10px 0;color:#c9c3cf;line-height:1.5}#journal button{background:#b28cff;border:0;padding:9px 15px;border-radius:6px;font-weight:bold;cursor:pointer}
+@media(max-width:650px){#hud{padding:9px}#map{width:95px;height:95px}.panel{padding:9px;max-width:58vw}#controls{display:none}}
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+<div id="hud">
+ <div class="panel"><div class="kicker">A wandering story · Chapter 01</div><h1>HOW TO KILL AN ARTIST</h1><div id="objective">Find the five lost colors scattered around the city.</div><div id="stats"><span id="shards">Pigments 0 / 5</span><span id="ink">Ink 3</span><span id="tool">Tool: Paintbrush</span><span id="health">Health 100</span><span id="time">00:00</span></div></div>
+ <div id="right"><canvas id="map" width="142" height="142"></canvas><div class="panel" id="hint">Explore. Listen. Make something beautiful.</div></div>
+</div>
+<div id="toast"></div><div id="dialog"><strong id="speaker">Someone</strong><p id="words"></p></div>
+<div id="controls">WASD / ARROWS move · SHIFT sprint · E interact · SPACE use equipped tool · 1–4 switch tool · J journal · ESC close</div>
+<div id="journal"><div class="sheet"><h2>Field Notes & Inventory</h2><p style="color:#aaa">The city leaves pieces of itself in your pockets.</p><p id="inventoryLine" style="color:#c7aaff">Tools: Paintbrush · Spray Can · Palette Knife · Memory Flare</p><p id="storyLine" style="color:#ddd;line-height:1.5">The city is waiting for its story to be told.</p><ul id="notes"><li>Your sketchbook is empty. For now.</li></ul><button onclick="toggleJournal()">Close journal [J]</button></div></div>
+<div id="start"><div class="card"><div class="kicker">An open-world fable</div><h2>HOW TO KILL<br><span>AN ARTIST</span></h2><p>The city has forgotten its colors. Its murals are fading, its people have stopped dreaming, and an artist has vanished. The title on their final canvas reads like a threat. The truth is stranger: the city has been killing its artists for years, one compromise at a time.</p><p>Walk wherever you like. Talk to strangers. Find lost pigments, uncover little stories, and paint the world back to life. There is no rush.</p><button id="play">ENTER THE CITY</button><small>Best played with sound on · A small world with plenty of corners to get lost in</small></div></div>
+<script>
+(()=>{
+const canvas=document.getElementById('game'),ctx=canvas.getContext('2d'),map=document.getElementById('map'),mctx=map.getContext('2d');
+let W=innerWidth,H=innerHeight,dpr=Math.min(devicePixelRatio||1,2);
+function resize(){W=innerWidth;H=innerHeight;canvas.width=W*dpr;canvas.height=H*dpr;ctx.setTransform(dpr,0,0,dpr,0,0)}
+addEventListener('resize',resize);resize();
+const world={w:2600,h:2100};
+const keys={};addEventListener('keydown',e=>{keys[e.key.toLowerCase()]=true;if([' ','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.key))e.preventDefault();});
+addEventListener('keyup',e=>keys[e.key.toLowerCase()]=false);
+let player={x:1280,y:1050,vx:0,vy:0,face:0,walk:0,ink:3,health:100,selected:0,keys:0,shards:0},camera={x:0,y:0};
+const tools=[
+ {name:'Paintbrush',desc:'A precise burst of color',cost:1,range:105},
+ {name:'Spray Can',desc:'A wide splash of bright paint',cost:2,range:150},
+ {name:'Palette Knife',desc:'A sharp sweep of light',cost:0,range:85},
+ {name:'Memory Flare',desc:'A pulse that scatters the dark',cost:2,range:190}
+];
+let effects=[],paintMarks=[],enemies=[],items=[
+ {x:770,y:760,type:'tea',name:'Thermos of tea',detail:'Restores 35 health.'},
+ {x:1510,y:390,type:'key',name:'Brass gallery key',detail:'A small key stamped with a tiny sun.'},
+ {x:2160,y:1220,type:'page',name:'Torn sketch page',detail:'A drawing of a person standing in a doorway.'},
+ {x:390,y:1710,type:'ink',name:'Bottle of ink',detail:'Restores 3 ink.'},
+ {x:1660,y:1770,type:'page',name:'Unsent letter',detail:'“I thought if I made something perfect, they would stay.”'}
+];
+let collected=new Set(),painted=new Set(),notes=[],dialogTimer=0,gameTime=0,started=false,worldPaint=0;
+const colors=['#ff6b8b','#ffd36b','#6dd9bd','#7da6ff','#c28aff'];
+const pigmentNames=['Rose','Sun','Tide','Sky','Violet'];
+const pigments=[
+{x:620,y:470,name:'Rose',desc:'A warm red, like the first brave thing you ever said.'},
+{x:1920,y:520,name:'Sun',desc:'A yellow that remembers windows in the morning.'},
+{x:2250,y:1510,name:'Tide',desc:'Blue-green, collected from the silence beneath a bridge.'},
+{x:840,y:1770,name:'Sky',desc:'A blue that makes even the tallest buildings feel small.'},
+{x:1320,y:300,name:'Violet',desc:'The color of a thought you almost managed to keep.'}
+];
+const npcs=[
+{x:1100,y:920,name:'MARA · THE FLOWER SELLER',color:'#e9a4bb',role:'vendor',line:'I used to make bouquets for people who were sorry. Now nobody says sorry. Maybe the flowers are waiting for them.',after:'You brought color back. I think I will open the stall again.',look:0},
+{x:1730,y:1060,name:'REN · THE WATCHMAKER',color:'#b9b0d6',role:'elder',line:'Clocks do not measure time. They measure how often we look away from it. Terrible business, really.',after:'The hands are moving again. I had forgotten what that sounded like.',look:1},
+{x:480,y:1250,name:'JUNE · THE CHALK ARTIST',color:'#f3c76e',role:'young',line:'Everyone says the city is grey. I think they just stopped looking. Want to see my secret drawing?',after:'Look! The pavement is a whole galaxy now.',look:2},
+{x:2050,y:820,name:'THE NIGHT JANITOR',color:'#a5d8d0',role:'worker',line:'I clean up after the things people leave unsaid. It is a very big building.',after:'Funny. The mess looks a little more like a masterpiece now.',look:3},
+{x:1330,y:1600,name:'THE CURATOR',color:'#d0b1ff',role:'curator',line:'There is a gallery at the edge of the city. The final canvas is yours, if you can bear to look at it.',after:'You finished it. Or perhaps you finally started.',look:4}
+];
+const story={
+ stage:0,
+ intro:'The city did not lose its color overnight. It happened one small compromise at a time. One canvas left unfinished. One voice told to be quieter. One artist who stopped signing their work.',
+ clues:0
+};
+[
+ {x:350,y:350},{x:900,y:350},{x:2200,y:350},
+ {x:350,y:1750},{x:2200,y:1750},{x:2300,y:1050},{x:500,y:1050}
+].forEach((spot,i)=>enemies.push({x:spot.x,y:spot.y,hp:2,phase:i*1.7,alive:true}));
+
+const buildings=[
+[160,150,300,210],[550,100,260,250],[1000,120,340,190],[1530,120,270,250],[1990,160,390,220],
+[120,650,280,300],[500,620,260,240],[900,600,300,260],[1450,620,250,300],[1840,620,340,260],[2300,700,210,250],
+[100,1450,300,260],[520,1500,280,260],[970,1460,250,220],[1510,1450,300,260],[1940,1450,360,270],[2350,1450,180,270],
+[250,1900,350,120],[800,1920,300,100],[1300,1880,300,140],[1780,1900,340,130]
+];
+const parks=[{x:1080,y:360,w:340,h:180},{x:1000,y:1080,w:370,h:300},{x:1540,y:1100,w:260,h:210},{x:570,y:1050,w:240,h:230}];
+const obstacles=buildings.map(b=>({x:b[0],y:b[1],w:b[2],h:b[3]}));
+function collides(x,y){for(const b of obstacles){if(x>b.x-17&&x<b.x+b.w+17&&y>b.y-10&&y<b.y+b.h+10)return true;}return false}
+function rect(x,y,w,h,c){ctx.fillStyle=c;ctx.fillRect(x-camera.x,y-camera.y,w,h)}
+function circle(x,y,r,c){ctx.fillStyle=c;ctx.beginPath();ctx.arc(x-camera.x,y-camera.y,r,0,Math.PI*2);ctx.fill()}
+function line(x1,y1,x2,y2,c,w=1){ctx.strokeStyle=c;ctx.lineWidth=w;ctx.beginPath();ctx.moveTo(x1-camera.x,y1-camera.y);ctx.lineTo(x2-camera.x,y2-camera.y);ctx.stroke()}
+function toast(t){const el=document.getElementById('toast');el.textContent=t;el.style.opacity=1;clearTimeout(toast.timer);toast.timer=setTimeout(()=>el.style.opacity=0,2600)}
+function say(name,text){document.getElementById('speaker').textContent=name;document.getElementById('words').textContent=text;document.getElementById('dialog').style.display='block';dialogTimer=7}
+function toggleJournal(){let j=document.getElementById('journal');j.style.display=j.style.display==='flex'?'none':'flex'}
+addEventListener('keydown',e=>{if(e.key.toLowerCase()==='j')toggleJournal();if(e.key==='Escape'){document.getElementById('journal').style.display='none';document.getElementById('dialog').style.display='none'}if(e.key.toLowerCase()==='e')interact();if(e.code==='Space'&&started)paint();if(['1','2','3','4'].includes(e.key))switchTool(Number(e.key)-1);});
+function interact(){
+ let nearest=null,dist=78;
+ for(const n of npcs){let d=Math.hypot(n.x-player.x,n.y-player.y);if(d<dist){dist=d;nearest=n}}
+ for(let i=0;i<pigments.length;i++){let p=pigments[i],d=Math.hypot(p.x-player.x,p.y-player.y);if(d<dist){dist=d;nearest={...p,type:'pigment',idx:i}}}
+ for(let i=0;i<items.length;i++){if(items[i].taken)continue;let it=items[i],d=Math.hypot(it.x-player.x,it.y-player.y);if(d<dist){dist=d;nearest={...it,type:'item',idx:i}}}
+ if(nearest){
+  if(nearest.type==='pigment'){
+   if(!collected.has(nearest.idx)){collected.add(nearest.idx);notes.push(nearest.name+' pigment — '+nearest.desc);player.ink=Math.min(12,player.ink+2);story.stage=Math.max(story.stage,1);toast('Found '+nearest.name+' pigment · +2 ink');updateHud();}
+   else say('YOUR SKETCHBOOK','You already collected this color. It still glows a little.');
+  } else if(nearest.type==='item'){
+   let it=items[nearest.idx];it.taken=true;
+   if(it.type==='tea')player.health=Math.min(100,player.health+35);
+   if(it.type==='ink')player.ink=Math.min(12,player.ink+3);
+   if(it.type==='key')player.keys++;
+   if(it.type==='page'){story.clues++;story.stage=Math.max(story.stage,2)}
+   notes.push('Collected: '+it.name+' — '+it.detail);say('ITEM FOUND · '+it.name,it.detail);updateHud();
+  } else {
+   if(nearest.role==='curator'&&collected.size===5&&player.keys>0){story.stage=3;say('THE CURATOR','You found the colors. You found the key. But the title was never an instruction. It was what the city did to every person who dared to make something. The last canvas is yours. Paint what you wish had happened.');}
+   else if(nearest.role==='curator'&&collected.size===5){say('THE CURATOR','You have the colors. Now find the brass gallery key. It is somewhere in the eastern quarter.');}
+   else if(nearest.role==='curator'){say(nearest.name,'Five pigments are missing from the city. Bring them back, and find the gallery key. Then we can open the last room.');}
+   else say(nearest.name,nearest.line);
+   if(!notes.includes('A conversation with '+nearest.name))notes.push('A conversation with '+nearest.name);
+   story.stage=Math.max(story.stage,1);updateHud();
+  }
+ } else say('THE CITY','Nothing here but the sound of your footsteps. Keep wandering.');
+}
+function paint(){
+ const tool=tools[player.selected];
+ if(tool.cost>player.ink){toast('Not enough ink for '+tool.name+'. Find a bottle or pigment.');return}
+ player.ink-=tool.cost;
+ const px=player.x+Math.cos(player.face)*tool.range*.55,py=player.y+Math.sin(player.face)*tool.range*.55;
+ effects.push({x:px,y:py,r:tool.range*.42,life:.55,max:.55,color:colors[(player.selected+collected.size)%colors.length]});
+ if(player.selected===0||player.selected===1){
+  for(let i=0;i<(player.selected===0?9:28);i++){let a=Math.random()*Math.PI*2,r=Math.random()*tool.range*.45;paintMarks.push({x:px+Math.cos(a)*r,y:py+Math.sin(a)*r,c:colors[(player.selected+collected.size)%colors.length],r:2+Math.random()*5,life:12})}
+ }
+ let hit=0;
+ for(const e of enemies){if(!e.alive)continue;let d=Math.hypot(e.x-px,e.y-py);if(d<tool.range*.7){e.hp-=player.selected===2?2:1;hit++;if(e.hp<=0){e.alive=false;player.ink=Math.min(12,player.ink+1);notes.push('A shadow dissolved into color.');}}}
+ if(hit)toast('The dark recoils from your art. '+hit+' shadow(s) struck.');
+ worldPaint++;updateHud();
+}
+function switchTool(n){player.selected=n;document.getElementById('tool').textContent='Tool: '+tools[n].name;toast('Equipped '+tools[n].name+' · '+tools[n].desc)}
+function updateHud(){document.getElementById('health').textContent='Health '+Math.ceil(player.health);document.getElementById('shards').textContent='Pigments '+collected.size+' / 5';document.getElementById('ink').textContent='Ink '+player.ink;document.getElementById('health').textContent='Health '+Math.ceil(player.health);document.getElementById('tool').textContent='Tool: '+tools[player.selected].name;document.getElementById('objective').textContent=story.stage>=3?'Reach the final canvas and decide what the title means.':collected.size===5&&player.keys?'Return to the Curator. The gallery can be opened.':collected.size===5?'Find the brass gallery key in the eastern quarter.':'Find the five lost pigments. Explore, talk to people, and look for useful items.';document.getElementById('storyLine').textContent=story.stage===0?story.intro:story.stage===1?'The pigments are returning. People are beginning to remember what they lost.':story.stage===2?'The sketch pages tell a story of an artist who left before finishing their final work. The gallery key may explain why.':'The final room is open. The city is no longer asking you to be perfect.';document.getElementById('inventoryLine').textContent='Health '+player.health+' · Ink '+player.ink+' · Gallery keys '+player.keys+' · Sketch clues '+story.clues;document.getElementById('notes').innerHTML=notes.length?notes.map(n=>'<li>'+n.replaceAll('&','&amp;').replaceAll('<','&lt;')+'</li>').join(''):'<li>Your sketchbook is empty. For now.</li>'}
+function drawWorld(){
+ ctx.fillStyle='#17151e';ctx.fillRect(0,0,W,H);
+ // city blocks / road grid
+ for(let x=0;x<world.w;x+=130)for(let y=0;y<world.h;y+=130){rect(x,y,128,128,((x/130+y/130)%2?'#1b1923':'#1e1b26'))}
+ // road markings
+ for(let x=0;x<world.w;x+=260){rect(x+44,0,42,world.h,'#24212b');for(let y=30;y<world.h;y+=70)rect(x+64,y,2,28,'#514957')}
+ for(let y=0;y<world.h;y+=260){rect(0,y+45,world.w,40,'#24212b');for(let x=30;x<world.w;x+=70)rect(x,y+64,28,2,'#514957')}
+ // parks
+ for(const p of parks){rect(p.x,p.y,p.w,p.h,'#243b35');rect(p.x+8,p.y+8,p.w-16,p.h-16,'#29483c');for(let i=0;i<16;i++){let tx=p.x+20+(i*73%(p.w-40)),ty=p.y+20+(i*47%(p.h-40));circle(tx,ty,9,'#3e6b50');circle(tx-3,ty-4,4,'#648b60')}}
+ // buildings
+ for(let i=0;i<buildings.length;i++){let [x,y,w,h]=buildings[i];rect(x+8,y+10,w,h,'#0c0b12');rect(x,y,w,h,'#37313d');rect(x+7,y+7,w-14,h-14,i%3===0?'#4b3e50':i%3===1?'#403b4c':'#47414c');rect(x+10,y+10,w-20,8,'#76617b');for(let xx=x+25;xx<x+w-15;xx+=42)for(let yy=y+35;yy<y+h-10;yy+=43){rect(xx,yy,17,21,'#252633');rect(xx+3,yy+3,11,15,(i+Math.floor(xx/42))%3===0?'#826d88':'#5e5969')}rect(x+w/2-17,y+h-32,34,32,'#29232f');}
+ // park paths, lamps, benches
+ for(let x=300;x<world.w;x+=390){for(let y=300;y<world.h;y+=370){circle(x,y,5,'#d9c58d');circle(x,y,2,'#fff1c4')}}
+ for(let i=0;i<10;i++){let x=200+(i*233)%2200,y=400+(i*179)%1500;rect(x,y,35,7,'#765f62');rect(x+4,y-5,4,15,'#a88c82')}
+ // paint marks and temporary tool bursts
+ for(const m of paintMarks){circle(m.x,m.y,m.r,m.c)}
+ for(const f of effects){ctx.globalAlpha=Math.max(0,f.life/f.max)*.55;ctx.strokeStyle=f.color;ctx.lineWidth=4;ctx.beginPath();ctx.arc(f.x-camera.x,f.y-camera.y,f.r*(1-f.life/f.max+.25),0,Math.PI*2);ctx.stroke();ctx.globalAlpha=1}
+ // pigments
+ pigments.forEach((p,i)=>{if(!collected.has(i)){let pulse=8+Math.sin(gameTime*3+i)*3;circle(p.x,p.y,pulse+7,'#ffffff15');circle(p.x,p.y,pulse,colors[i]);circle(p.x-3,p.y-3,3,'#fff7');}})
+ // mural / final gallery
+ rect(1250,1690,160,12,'#8c6f9c');rect(1260,1702,140,70,'#292332');rect(1270,1712,120,50,'#53425f');rect(1280,1722,100,30,worldPaint?'#b28cff':'#292633');
+ // dropped items
+ items.forEach(it=>{if(it.taken)return;let c=it.type==='key'?'#e7c56d':it.type==='tea'?'#9cc7b4':it.type==='ink'?'#9b83e8':'#d7d0c5';circle(it.x,it.y+5,12,'#0008');circle(it.x,it.y,8,c);circle(it.x-2,it.y-2,2,'#fff9')});
+ // wandering ink-wraiths: abstract story enemies, not human characters
+ enemies.forEach(e=>{if(!e.alive)return;let bob=Math.sin(gameTime*2+e.phase)*4;circle(e.x,e.y+8,17,'#0009');ctx.save();ctx.globalAlpha=.82;circle(e.x,e.y+bob,13,'#31263f');circle(e.x-4,e.y-2+bob,2,'#d7baff');circle(e.x+4,e.y-2+bob,2,'#d7baff');ctx.restore();circle(e.x,e.y-22+bob,3,'#b28cff55')});
+ // detailed character portraits rendered as little top-down figures
+ npcs.forEach(n=>drawCharacter(n));
+ // decorative graffiti
+ for(let i=0;i<12;i++){let x=250+(i*193)%2100,y=520+(i*131)%1300;line(x,y,x+25,y-9,'#6c536e',3);line(x+8,y+7,x+35,y+1,'#6c536e',2)}
+}
+function drawCharacter(n){
+ const x=n.x-camera.x,y=n.y-camera.y;
+ ctx.save();ctx.translate(x,y);
+ // soft contact shadow, layered coat, neck, head, hair and facial detail
+ ctx.fillStyle='#0009';ctx.beginPath();ctx.ellipse(0,15,15,6,0,0,Math.PI*2);ctx.fill();
+ let coat=n.look===0?'#754e61':n.look===1?'#4a4a5b':n.look===2?'#557c72':n.look===3?'#425d62':'#55466f';
+ let skin=n.look===2?'#c58e70':'#d4a58f';
+ ctx.fillStyle='#24202b';ctx.beginPath();ctx.ellipse(0,4,12,14,0,0,Math.PI*2);ctx.fill();
+ ctx.fillStyle=coat;ctx.beginPath();ctx.moveTo(-10,1);ctx.quadraticCurveTo(-15,8,-12,18);ctx.lineTo(12,18);ctx.quadraticCurveTo(15,7,10,1);ctx.closePath();ctx.fill();
+ ctx.fillStyle='#d7c5b4';ctx.fillRect(-2,0,4,13);
+ ctx.fillStyle=skin;ctx.beginPath();ctx.ellipse(0,-9,8,10,0,0,Math.PI*2);ctx.fill();
+ ctx.fillStyle=n.look===1?'#b9b2a7':n.look===2?'#30262a':n.look===3?'#282b35':'#403039';
+ ctx.beginPath();ctx.arc(0,-12,8.5,Math.PI,Math.PI*2);ctx.quadraticCurveTo(9,-7,7,-4);ctx.lineTo(5,-10);ctx.quadraticCurveTo(0,-15,-7,-8);ctx.closePath();ctx.fill();
+ ctx.fillStyle='#342b2b';ctx.fillRect(-4,-9,2,1.5);ctx.fillRect(3,-9,2,1.5);
+ ctx.strokeStyle='#9b665d';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(-2,-4);ctx.lineTo(2,-4);ctx.stroke();
+ // clothing accents
+ ctx.strokeStyle=n.color;ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(-7,5);ctx.lineTo(7,12);ctx.stroke();
+ ctx.restore();
+}
+function drawPlayer(){let x=player.x-camera.x,y=player.y-camera.y;ctx.save();ctx.translate(x,y);ctx.rotate(player.face);ctx.fillStyle='#0008';ctx.beginPath();ctx.ellipse(0,13,12,6,0,0,Math.PI*2);ctx.fill();ctx.fillStyle='#d8c6e9';ctx.beginPath();ctx.arc(0,0,10,0,Math.PI*2);ctx.fill();ctx.fillStyle='#4c3b63';ctx.fillRect(-8,7,16,12);ctx.fillStyle='#b28cff';ctx.fillRect(-3,-3,6,5);ctx.fillStyle='#fff';ctx.fillRect(2,-2,2,2);ctx.restore()}
+function drawMap(){mctx.fillStyle='#111019';mctx.fillRect(0,0,142,142);let sx=142/world.w,sy=142/world.h;mctx.fillStyle='#393341';buildings.forEach(b=>mctx.fillRect(b[0]*sx,b[1]*sy,b[2]*sx,b[3]*sy));mctx.fillStyle='#345849';parks.forEach(p=>mctx.fillRect(p.x*sx,p.y*sy,p.w*sx,p.h*sy));mctx.fillStyle='#d2b0ff';pigments.forEach((p,i)=>{if(!collected.has(i)){mctx.beginPath();mctx.arc(p.x*sx,p.y*sy,2.5,0,7);mctx.fill()}});mctx.fillStyle='#fff';mctx.beginPath();mctx.arc(player.x*sx,player.y*sy,3,0,7);mctx.fill();mctx.strokeStyle='#ffffff66';mctx.strokeRect(camera.x*sx,camera.y*sy,W*sx,H*sy)}
+function update(dt){
+ gameTime+=dt;if(dialogTimer>0){dialogTimer-=dt;if(dialogTimer<=0)document.getElementById('dialog').style.display='none'}
+ let dx=0,dy=0;if(keys.w||keys.arrowup)dy--;if(keys.s||keys.arrowdown)dy++;if(keys.a||keys.arrowleft)dx--;if(keys.d||keys.arrowright)dx++;
+ if(dx||dy){let l=Math.hypot(dx,dy);dx/=l;dy/=l;let speed=(keys.shift?235:155);let nx=player.x+dx*speed*dt,ny=player.y+dy*speed*dt;if(!collides(nx,player.y))player.x=nx;if(!collides(player.x,ny))player.y=ny;player.face=Math.atan2(dy,dx);player.walk+=dt*10}
+ player.x=Math.max(20,Math.min(world.w-20,player.x));player.y=Math.max(20,Math.min(world.h-20,player.y));
+ for(const e of enemies){if(!e.alive)continue;let d=Math.hypot(player.x-e.x,player.y-e.y);if(d<260){let a=Math.atan2(player.y-e.y,player.x-e.x),step=42*dt;e.x+=Math.cos(a)*step;e.y+=Math.sin(a)*step;if(d<25){player.health=Math.max(0,player.health-8*dt);if(player.health<=0){player.health=100;player.x=1280;player.y=1050;toast('You wake at the old fountain. The shadows have retreated.');}}}}
+ effects.forEach(f=>f.life-=dt);effects=effects.filter(f=>f.life>0);
+ camera.x=Math.max(0,Math.min(world.w-W,player.x-W/2));camera.y=Math.max(0,Math.min(world.h-H,player.y-H/2));
+ paintMarks.forEach(m=>m.life-=dt);paintMarks=paintMarks.filter(m=>m.life>0);
+ document.getElementById('time').textContent=new Date(gameTime*1000).toISOString().slice(14,19);document.getElementById('health').textContent='Health '+Math.ceil(player.health);
+}
+function render(){ctx.clearRect(0,0,W,H);drawWorld();drawPlayer();drawMap();let near=[...npcs,...pigments.filter((p,i)=>!collected.has(i))].some(o=>Math.hypot(o.x-player.x,o.y-player.y)<90);document.getElementById('hint').textContent=near?'Press E to talk / collect · SPACE use tool · 1–4 change tool':'Explore freely · Look for glowing pigments and people with stories.'}
+let last=performance.now();function loop(now){let dt=Math.min((now-last)/1000,.04);last=now;if(started){update(dt);render()}requestAnimationFrame(loop)}requestAnimationFrame(loop);
+document.getElementById('play').onclick=()=>{started=true;document.getElementById('start').style.display='none';toast('The city is yours. Take your time.')};
+})();
+</script>
+</body>
+</html>
