@@ -1,0 +1,1094 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>How to Kill an Artist</title>
+<meta name="description" content="A top-down pixel-art exploration game about a city that forgot its colors. Walk, talk to strangers, collect pigments, restore faded murals and paint the world back to life. Melancholic, hopeful, open-ended; similar to a small wandering indie adventure.">
+<style>
+:root{--ink:#e9e3dc;--muted:#9b9698;--violet:#b28cff;--panel:rgba(15,14,22,.88)}
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#090910;color:var(--ink);font-family:Inter,Segoe UI,Arial,sans-serif}
+canvas{display:block;width:100vw;height:100vh;image-rendering:pixelated;cursor:crosshair}
+#hud{position:fixed;inset:0;pointer-events:none;padding:18px;display:flex;justify-content:space-between;align-items:flex-start}
+.panel{background:var(--panel);border:1px solid #ffffff20;box-shadow:0 10px 40px #0008;backdrop-filter:blur(10px);border-radius:12px;padding:12px 15px;max-width:min(380px,46vw)}
+.kicker{font-size:10px;letter-spacing:2px;color:var(--violet);font-weight:800;text-transform:uppercase}
+h1{font-size:18px;margin:4px 0 8px;letter-spacing:.3px}
+#objective{font-size:12px;color:#ddd;line-height:1.45}
+#stats{font-size:11px;color:var(--muted);margin-top:9px;display:flex;gap:12px;flex-wrap:wrap}
+#right{display:flex;flex-direction:column;gap:9px;align-items:flex-end}
+#map{width:142px;height:142px;border-radius:10px;border:1px solid #ffffff30;background:#0c0b12}
+#hint{font-size:11px;color:#d7c9ff;text-align:right;max-width:230px;line-height:1.4}
+#toast{position:fixed;left:50%;bottom:95px;transform:translateX(-50%);padding:11px 17px;background:#14111eeF;border:1px solid #b28cff70;border-radius:9px;color:#eee;font-size:13px;opacity:0;transition:opacity .25s;pointer-events:none;max-width:80vw;text-align:center;z-index:3}
+#dialog{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);width:min(660px,92vw);padding:16px 20px;background:rgba(12,11,18,.95);border:1px solid #b28cff66;border-radius:12px;display:none;box-shadow:0 12px 50px #000b;z-index:3}
+#dialog strong{color:#c7aaff;letter-spacing:1px;font-size:11px;text-transform:uppercase}
+#dialog p{margin:7px 0 0;line-height:1.5;font-size:14px}
+#controls{position:fixed;left:18px;bottom:16px;color:#aaa;font-size:10px;letter-spacing:.5px;pointer-events:none;text-shadow:0 2px 4px #000}
+#start{position:fixed;inset:0;background:radial-gradient(ellipse at 50% 42%,#28203b 0%,#100f18 48%,#08080d 100%);display:flex;align-items:center;justify-content:center;z-index:5}
+#start .card{width:min(650px,90vw);padding:42px 42px 35px;border:1px solid #ffffff25;background:#0d0c14d9;box-shadow:0 25px 100px #000b;border-radius:18px}
+#start h2{font-size:clamp(35px,7vw,66px);line-height:.92;letter-spacing:-2px;margin:13px 0 15px;max-width:550px}
+#start h2 span{color:#b28cff}
+#start p{color:#bbb;line-height:1.6;max-width:510px;font-size:14px}
+#start button{border:0;border-radius:7px;padding:13px 22px;background:#b28cff;color:#130e1d;font-weight:900;letter-spacing:1px;cursor:pointer;margin-top:14px}
+#start small{display:block;color:#777;margin-top:17px}
+#journal{position:fixed;inset:0;background:#08080deF;z-index:4;display:none;align-items:center;justify-content:center}
+#journal .sheet{width:min(720px,90vw);max-height:80vh;overflow:auto;padding:26px;background:#15121e;border:1px solid #b28cff55;border-radius:14px}
+#journal h2{margin-top:0;color:#c7aaff}#journal li{margin:10px 0;color:#c9c3cf;line-height:1.5}#journal button{background:#b28cff;border:0;padding:9px 15px;border-radius:6px;font-weight:bold;cursor:pointer}
+@media(max-width:650px){#hud{padding:9px}#map{width:95px;height:95px}.panel{padding:9px;max-width:58vw}#controls{display:none}}
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+<div id="hud">
+ <div class="panel"><div class="kicker">A wandering story · Chapter 08 · The Bureau of Small Adjustments</div><h1>HOW TO KILL AN ARTIST</h1><div id="objective">Find the five lost colors scattered around the city.</div><div id="stats"><span id="shards">Pigments 0 / 5</span><span id="ink">Ink 3</span><span id="tool">Tool: Paintbrush</span><span id="health">Health 100</span><span id="time">00:00</span></div></div>
+ <div id="right"><canvas id="map" width="142" height="142"></canvas><div class="panel" id="hint">Explore. Listen. Make something beautiful.</div></div>
+</div>
+<div id="toast"></div><div id="dialog"><strong id="speaker">Someone</strong><p id="words"></p></div>
+<div id="controls">WASD / ARROWS move · SHIFT sprint · E interact · SPACE paint / ring / lantern · 1–4 tool · J journal · M sound · ESC close</div>
+<div id="journal"><div class="sheet"><h2>Field Notes &amp; Inventory</h2><p style="color:#aaa">The city leaves pieces of itself in your pockets.</p><p id="inventoryLine" style="color:#c7aaff">Tools: Paintbrush · Spray Can · Palette Knife · Memory Flare</p><p id="storyLine" style="color:#ddd;line-height:1.5">The city is waiting for its story to be told.</p><ul id="notes"><li>Your sketchbook is empty. For now.</li></ul><button id="closeJournal">Close journal [J]</button></div></div>
+<div id="start"><div class="card"><div class="kicker">An open-world fable</div><h2>HOW TO KILL<br><span>AN ARTIST</span></h2><p>The city has forgotten its colors. Its murals are fading, its people have stopped dreaming, and an artist has vanished. The title on their final canvas reads like a threat. The truth is stranger: the city has been killing its artists for years, one compromise at a time.</p><p>Walk wherever you like. Talk to strangers. Find lost pigments, uncover little stories, and paint the world back to life. There is no rush.</p><button id="play">ENTER THE CITY</button><small>Best played with sound on · A small world with plenty of corners to get lost in</small></div></div>
+<script>
+(()=>{
+const canvas=document.getElementById('game'),ctx=canvas.getContext('2d'),map=document.getElementById('map'),mctx=map.getContext('2d');
+let W=innerWidth,H=innerHeight,dpr=Math.min(devicePixelRatio||1,2);
+function resize(){W=innerWidth;H=innerHeight;canvas.width=W*dpr;canvas.height=H*dpr;ctx.setTransform(dpr,0,0,dpr,0,0)}
+addEventListener('resize',resize);resize();
+const world={w:2600,h:2760};
+const keys={};
+const moveKeys=new Set(['w','a','s','d','arrowup','arrowdown','arrowleft','arrowright','shift']);
+function clearMoveKeys(){for(const k of moveKeys)keys[k]=false}
+addEventListener('keydown',e=>{
+ const k=e.key.toLowerCase();
+ keys[k]=true;
+ if([' ','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.key))e.preventDefault();
+});
+addEventListener('keyup',e=>{
+ const k=e.key.toLowerCase();
+ keys[k]=false;
+ if(e.code==='KeyW')keys.w=false;
+ if(e.code==='KeyA')keys.a=false;
+ if(e.code==='KeyS')keys.s=false;
+ if(e.code==='KeyD')keys.d=false;
+ if(e.code==='ArrowUp')keys.arrowup=false;
+ if(e.code==='ArrowDown')keys.arrowdown=false;
+ if(e.code==='ArrowLeft')keys.arrowleft=false;
+ if(e.code==='ArrowRight')keys.arrowright=false;
+ if(e.code==='ShiftLeft'||e.code==='ShiftRight')keys.shift=false;
+});
+addEventListener('blur',clearMoveKeys);
+addEventListener('visibilitychange',()=>{if(document.hidden)clearMoveKeys()});
+addEventListener('focus',clearMoveKeys);
+let player={x:1280,y:1050,vx:0,vy:0,face:0,walk:0,ink:3,health:100,selected:0,keys:0,shards:0,inkT:0,stepAcc:0},camera={x:0,y:0};
+const tools=[
+ {name:'Paintbrush',desc:'A precise burst of color',cost:1,range:105},
+ {name:'Spray Can',desc:'A wide splash of bright paint',cost:2,range:150},
+ {name:'Palette Knife',desc:'A sharp sweep of light',cost:0,range:85},
+ {name:'Memory Flare',desc:'A pulse that scatters the dark',cost:2,range:190}
+];
+let effects=[],paintMarks=[],enemies=[],items=[
+ {x:795,y:760,type:'tea',name:'Thermos of tea',detail:'Restores 35 health.'},
+ {x:1510,y:390,type:'key',name:'Brass gallery key',detail:'A small key stamped with a tiny sun.'},
+ {x:2160,y:1220,type:'page',name:'Torn sketch page',detail:'A drawing of a person standing in a doorway.'},
+ {x:390,y:1740,type:'ink',name:'Bottle of ink',detail:'Restores 3 ink.'},
+ {x:1660,y:1770,type:'page',name:'Unsent letter',detail:'“I thought if I made something perfect, they would stay.”'},
+ {x:2315,y:1135,type:'page',name:'Water-stained manifest',detail:'“One crate of pigments, uncollected. Signed only with a circle and eight rays.”'},
+ {x:2105,y:1835,type:'tea',name:'Spiced cider flask',detail:'Warm from the foundry hearth. Restores 35 health.'},
+ {x:2450,y:560,type:'word',word:'HUSH',name:'Type block · “HUSH”',detail:'A cast lead letter block, warm as if just held. The Office struck this word from the approved lexicon for “inducing stillness of an unapproved kind.”'},
+ {x:1150,y:500,type:'word',word:'SOON',name:'Type block · “SOON”',detail:'A type block wrapped in a promise slip: “To be answered.” The slip is dated nine years ago.'},
+ {x:260,y:1180,type:'word',word:'HER',name:'Type block · “HER”',detail:'A pronoun, disapproved for “pointing at unnamed persons.” Someone has polished it smooth with a thumb.'},
+ {x:1730,y:890,type:'word',word:'BEGIN',name:'Type block · “BEGIN”',detail:'A wide verb, too large for its case. Filed under “actions, premature.”'},
+ {x:880,y:1250,type:'word',word:'REMAIN',name:'Type block · “REMAIN”',detail:'The last word of the sealed sentence, they say. It was found face-down in the quotation drawer.'},
+ {x:560,y:1860,type:'page',name:'Dye-Maker\'s Ledger',detail:'“Day 40: The Office demanded I boil the Rose pigment down to ash. I poured it into the earth instead. Let them try to censor the soil.”'},
+ {x:640,y:2620,type:'ink',name:'Bottle of correction fluid',detail:'Restores 3 ink. It is the colour of nothing in particular, and it covers everything.'},
+ {x:1660,y:2630,type:'page',name:'Adjustment slip, unstamped',detail:'“Subject: unnamed. Request: remove the artist from the work, so the work may be approved. Status: pending for nine years.”'},
+ {x:2320,y:2180,type:'tea',name:'Clerk\'s cold coffee',detail:'Reheated eleven times. Restores 35 health anyway.'}
+];
+let collected=new Set(),notes=[],dialogTimer=0,gameTime=0,started=false,worldPaint=0,bellPulse=0;
+const colors=['#ff6b8b','#ffd36b','#6dd9bd','#7da6ff','#c28aff'];
+const pigmentNames=['Rose','Sun','Tide','Sky','Violet'];
+const pigments=[
+ {x:620,y:470,name:'Rose',desc:'A warm red, like the first brave thing you ever said.'},
+ {x:1920,y:520,name:'Sun',desc:'A yellow that remembers windows in the morning.'},
+ {x:2250,y:1425,name:'Tide',desc:'Blue-green, collected from the silence beneath a bridge.'},
+ {x:840,y:1770,name:'Sky',desc:'A blue that makes even the tallest buildings feel small.'},
+ {x:1320,y:335,name:'Violet',desc:'The color of a thought you almost managed to keep.'}
+];
+const npcs=[
+ {x:1100,y:920,name:'MARA · THE FLOWER SELLER',color:'#e9a4bb',role:'vendor',line:'I used to make bouquets for people who were sorry. Now nobody says sorry. Maybe the flowers are waiting for them.',after:'You brought color back. I think I will open the stall again.',pressComment:'There is a broadsheet by the fountain that says “{w}.” A man stood in front of it with his hat off, like at a funeral. Or a wedding. I could not tell which.',look:0},
+ {x:1730,y:1060,name:'REN · THE WATCHMAKER',color:'#b9b0d6',role:'elder',line:'Clocks do not measure time. They measure how often we look away from it. Terrible business, really.',after:'The hands are moving again. I had forgotten what that sounded like.',pressComment:'A new word is back in circulation, I hear. “{w},” was it? Language is the one clock nobody winds, and still it moves.',look:1},
+ {x:480,y:1250,name:'JUNE · THE CHALK ARTIST',color:'#f3c76e',role:'young',line:'Everyone says the city is grey. I think they just stopped looking. Want to see my secret drawing?',after:'Look! The pavement is a whole galaxy now.',pressComment:'The print shop made a poster! It says “{w}.” I copied it onto the pavement three times so people walking south can read it too.',look:2},
+ {x:2027,y:915,name:'THE NIGHT JANITOR',color:'#a5d8d0',role:'worker',line:'I clean up after the things people leave unsaid. It is a very big building.',after:'Funny. The mess looks a little more like a masterpiece now.',look:3},
+ {x:1330,y:1600,name:'THE CURATOR',color:'#d0b1ff',role:'curator',line:'There is a gallery at the edge of the city. The final canvas is yours, if you can bear to look at it.',after:'You finished it. Or perhaps you finally started.',look:4},
+ {x:900,y:1200,name:'MR. QUILL · OFFICE OF PLEASANT SURFACES',color:'#9aa0a8',role:'clerk',line:'',look:1},
+ {x:2150,y:1775,name:'SOLA · THE FOUNDRY BELL-TENDER',color:'#e3a878',role:'belltender',line:'We cast bells here once—not to summon crowds, just to mark when a shift ended. Then the molds went cold.',after:'The foundry yard smells less like ash tonight. Almost like turpentine.',look:2},
+ {x:2335,y:1240,name:'TOMAS · THE NIGHT BOATMAN',color:'#8ec5c9',role:'boatman',line:'Half the people who step onto a canal boat only want to see the other bank. Half never get off at all.',after:'The water out here has a green sheen again. Even the pilings look lighter.',look:3},
+ {x:385,y:980,name:'LIORA · THE ARCHIVIST',color:'#c4a98a',role:'archivist',line:'I keep the proposals that never became walls. The Office calls them “unapproved.” I call them the only honest record left.',after:'The drawers feel lighter tonight. As if someone finally read what was never meant to be filed away.',look:1},
+ {x:2215,y:805,name:'INES · THE TYPESETTER',color:'#d9b06b',role:'typesetter',line:'They sealed my press for setting one sentence without approval. Eleven words. They listed every letter in the evidence file, one by one. The sentence itself they never wrote down.',after:'The press still smells of ink. Machines forget slower than people do.',pressComment:'Did you see the new broadsheet? It says “{w}.” A woman stood in front of it for a long time. Then she copied the word onto her palm and took it home.',look:5},
+ {x:650,y:1920,name:'KAEL · THE DYE-MAKER',color:'#d48a8a',role:'dyemaker',line:'The city forgot how to mix. They only know how to separate. Red here, blue there. Never the purple in between.',after:'The vat hums with a color that has no name. You are reminding the world how to blend.',look:6},
+ {x:1180,y:2310,name:'OTTOLINE · CLERK OF SMALL ADJUSTMENTS',color:'#a9b8c4',role:'adjuster',line:'We do not destroy anything here. We only make it smaller, until it fits. Then we file it, and it is safe, and nobody has to look at it again.',after:'The ledger is lighter than it was. I did not know that was possible. I have worked here nineteen years.',look:1}
+];
+const story={
+ stage:0,
+ intro:'The city did not lose its color overnight. It happened one small compromise at a time. One canvas left unfinished. One voice told to be quieter. One artist who stopped signing their work.',
+ clues:0,murals:0,fate:null,ended:false,solaChoice:null,bellRung:false,archiveOpened:false,
+ words:[],pressWord:null,pressPrinted:false,sentenceTold:false,
+ prismaticDye:false,canvasPainted:false,
+ ledger:null,bureauSeen:false
+};
+[
+ {x:350,y:410},{x:900,y:350},{x:2200,y:430},
+ {x:350,y:1750},{x:2200,y:1680},{x:2290,y:1050},{x:500,y:1050},
+ {x:1620,y:2180}
+].forEach((spot,i)=>enemies.push({x:spot.x,y:spot.y,hp:2,phase:i*1.7,alive:true}));
+
+const buildings=[
+ [160,150,300,210],[550,100,260,250],[1000,120,340,190],[1530,120,270,250],[1990,160,390,220],
+ [120,650,280,300],[500,620,260,240],[900,600,300,260],[1450,620,250,300],[1840,620,340,260],[2300,700,210,250],
+ [100,1450,300,260],[520,1500,280,260],[970,1460,250,220],[1510,1450,300,260],[1940,1450,360,270],[2350,1450,180,270],
+ [2080,470,300,200],
+ [250,1900,350,120],[800,1920,300,100],[1300,1880,300,140],[1780,1900,340,130],
+ [140,2260,320,240],[540,2280,260,200],[1620,2270,300,220],[2020,2280,300,210],[2380,2260,200,240],
+ [180,2580,380,160],[760,2600,300,140],[1260,2580,340,160],[1760,2600,340,140],[2240,2580,300,160]
+];
+const parks=[{x:1080,y:360,w:340,h:180},{x:1000,y:1080,w:370,h:300},{x:1540,y:1100,w:260,h:210},{x:570,y:1050,w:240,h:230}];
+const obstacles=buildings.map(b=>({x:b[0],y:b[1],w:b[2],h:b[3]}));
+obstacles.push({x:1255,y:975,w:50,h:50});
+obstacles.push({x:2365,y:1115,w:185,h:285});
+// The Sunken Conservatory: a walled yard that finally has a way in, from the south lane.
+obstacles.push({x:520,y:1820,w:280,h:22});
+obstacles.push({x:520,y:1820,w:22,h:180});
+obstacles.push({x:778,y:1820,w:22,h:180});
+obstacles.push({x:520,y:1978,w:80,h:22});
+obstacles.push({x:720,y:1978,w:80,h:22});
+// The Bureau of Small Adjustments: three walls, open to the avenue.
+obstacles.push({x:980,y:2250,w:24,h:220});
+obstacles.push({x:1476,y:2250,w:24,h:220});
+obstacles.push({x:980,y:2446,w:520,h:24});
+
+function collides(x,y){
+ for(const b of obstacles){
+  if(x>b.x-17&&x<b.x+b.w+17&&y>b.y-10&&y<b.y+b.h+10)return true;
+ }
+ return false;
+}
+const murals=[
+ {x:680,y:420,need:0,title:'The Staircase of Doors',memory:'A stair climbing through doors of every size. Tiny letters beneath: “The first compromise. I made it smaller, so it would fit the wall they offered.”'},
+ {x:1560,y:470,need:1,title:'Window Choir',memory:'Windows with their mouths open, singing. Beneath: “The second. I stopped signing it. A signature, they said, makes it about you.”'},
+ {x:1940,y:1260,need:2,title:'The Bridge That Floats',memory:'A bridge with no banks, held up by nothing. Beneath: “The third. I painted what the committee called pleasant. It was. That was the problem.”'},
+ {x:640,y:1340,need:3,title:'Self-Portrait, Unfinished',memory:'A face with no eyes yet. Beneath: “The fourth. I stopped painting at night. Then I stopped. Nobody noticed. That was the worst part.”'}
+].map(m=>({w:120,h:70,done:false,...m}));
+const memoryStones=[
+ {x:1460,y:410,tone:1,text:'A carved curbstone near the park: “They asked for a skyline without shadows. A skyline without shadows has no depth to step into.”'},
+ {x:2330,y:1185,tone:2,text:'A canal bollard warm with old paint: “Someone sat here at dusk waiting for a ferry that stopped running in autumn, and painted the ripples anyway.”'},
+ {x:2235,y:1810,tone:3,text:'Beside the cooling vat: “The vanished artist cast a bell with no clapper. It only rings when someone comes close enough to care.”'},
+ {x:340,y:920,tone:0,text:'A low stone near the western blocks: “They asked me to make the signature smaller. Then smaller still. Then optional. Then they called the wall finished.”'},
+ {x:2470,y:630,tone:4,text:'A printer’s stone in the northeastern quarter: “They approved every letter, one by one. It was the sentence they were afraid of.”'},
+ {x:1450,y:2202,tone:2,text:'A brass plate at the gate: “This avenue was widened to admit the crowd that never came. The Bureau thanks you for walking it.”'}
+].map(s=>({...s,lit:false}));
+const canalLanterns=[
+ {x:2338,y:1135,c:0,lit:false},
+ {x:2338,y:1231,c:1,lit:false},
+ {x:2338,y:1327,c:2,lit:false},
+ {x:2338,y:1375,c:4,lit:false}
+];
+let pending=false,solaPending=false,printPending=false,vatPending=false,bureauPending=false,AC=null;
+const posters=[
+ {x:2160,y:648},{x:1290,y:1640},{x:470,y:932},{x:2300,y:1072}
+];
+const signs=[
+ {x:460,y:500,text:'OFFICE OF PLEASANT SURFACES — Murals must be approved, neutral, and under forty percent color. Thank you for your cooperation.'},
+ {x:1260,y:560,text:'WANTED: someone who used to paint the stairwell of the Hollis Street school. Please come back. The walls are asking.'},
+ {x:2250,y:1000,text:'LOST: one set of sable brushes, well loved. If found, do not return them to the Office. Return them to anyone else.'},
+ {x:1450,y:1390,text:'ARTWORK OF THE MONTH: (blank). Last month: (blank). The month before: a beige square, honorably mentioned.'},
+ {x:450,y:1600,text:'REGRET NOTICE: the sun on this wall was painted over in March. The Office regrets nothing, but has noted the feeling.'},
+ {x:2075,y:1750,text:'FOUNDRY LOG — All bronze casting halted pending compliance review. Unapproved pigments found on floor will be swept.'},
+ {x:2335,y:1310,text:'CANAL WARD — Ferry lanterns dimmed to reduce visual distraction along the eastern quay.'},
+ {x:310,y:1050,text:'ARCHIVE ANNEX — Restricted access. All rejected proposals remain property of the Office of Pleasant Surfaces. Do not open the lower drawer.'},
+ {x:520,y:880,text:'NOTICE TO ARTISTS: Proposals containing signatures larger than 2 cm, personal narratives, or colors outside the approved palette will be filed without reply.'},
+ {x:2060,y:912,text:'PRINT HOUSE — Press sealed by order of the Office of Pleasant Surfaces. Reason: publication of one unapproved sentence. The sentence is sealed with the machine and will not be reproduced here.'},
+ {x:2410,y:680,text:'TYPE FOUNDRY — The letters of the struck sentence have been reassigned to storage. Complaints may be submitted to the drawer that does not open.'},
+ {x:580,y:1980,text:'CONSERVATORY NOTICE: All botanical pigments are hereby classified as “unapproved organic matter.” Dispose of immediately.'},
+ {x:750,y:1840,text:'WARNING: The vat in the southern workshop is unstable. Do not attempt to mix unapproved hues. The resulting color may cause unauthorized feelings.'},
+ {x:1200,y:2192,text:'BUREAU ROW — Adjustments accepted at all hours. Bring your own eraser. Erasers are inspected at the door.'},
+ {x:1012,y:2268,text:'THE BUREAU OF SMALL ADJUSTMENTS — Nothing here is destroyed. It is only made smaller, until it fits.'},
+ {x:1452,y:2268,text:'ENTRY 3889 — Signature reduced to two centimetres. Granted. ENTRY 3890 — Same, further. Granted. ENTRY 3891 — Same. Granted.'},
+ {x:900,y:2520,text:'NOTICE — The blank line at the bottom of the ledger is not a formality. It is a courtesy.'}
+];
+const motes=Array.from({length:46},(_,i)=>({x:Math.random()*2600,y:Math.random()*2760,s:8+Math.random()*14,p:Math.random()*6.3,c:i%5}));
+function progress(){
+ const litLanterns=canalLanterns.filter(l=>l.lit).length;
+ const raw=(collected.size+story.murals+memoryStones.filter(s=>s.lit).length+litLanterns*0.5+(story.archiveOpened?1:0)+(story.pressPrinted?1:0)+(story.prismaticDye?1:0)+(story.ledger==='erased'?1.2:0)-(story.ledger==='adjusted'?1.2:0))/18;
+ return Math.max(0,Math.min(1,raw));
+}
+function atmos(){
+ const pr=progress();
+ ctx.globalAlpha=.55;
+ for(const m of motes.slice(0,8+Math.floor(38*pr))){
+  m.y-=m.s*.016;m.x+=Math.sin(gameTime+m.p)*.25;
+  if(m.y<0)m.y=world.h;
+  circle(m.x,m.y,2.2,collected.has(m.c)?colors[m.c]:'#8a8594');
+ }
+ ctx.globalAlpha=1;
+ const g=ctx.createRadialGradient(W/2,H/2,Math.min(W,H)*.3,W/2,H/2,Math.max(W,H)*.75);
+ g.addColorStop(0,'rgba(8,8,16,0)');
+ g.addColorStop(1,'rgba(8,8,16,'+Math.max(.18,.62-pr*.34)+')');
+ ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
+}
+function muralArt(m){
+ const c=colors[m.need],c2=colors[(m.need+2)%5],c3=colors[(m.need+1)%5],X=m.x,Y=m.y;
+ rect(X,Y,m.w,m.h,'#2b2433');
+ if(m.need===0){for(let k=0;k<6;k++){rect(X+8+k*16,Y+56-k*8,16,14+k*8,k%2?c:c3);rect(X+12+k*16,Y+46-k*8,8,12,'#1c1722')}}
+ else if(m.need===1){for(let a=0;a<3;a++)for(let b=0;b<2;b++){rect(X+10+a*36,Y+8+b*30,28,24,c);circle(X+24+a*36,Y+22+b*30,5+Math.sin(gameTime*3+a+b)*1.5,'#6b3d00')}}
+ else if(m.need===2){rect(X,Y+50,m.w,20,c3);ctx.strokeStyle=c;ctx.lineWidth=6;ctx.beginPath();ctx.arc(X+60-camera.x,Y+60-camera.y,44,Math.PI*1.1,Math.PI*1.9);ctx.stroke();for(let k=0;k<5;k++)line(X+8+k*24,Y+58+(k%2)*5,X+22+k*24,Y+58+(k%2)*5,'#ffffff55',2)}
+ else{circle(X+60,Y+38,30,c+'44');circle(X+60,Y+38,26,c2);rect(X+44,Y+30,10,5,'#1c1722');rect(X+66,Y+30,10,5,'#1c1722');line(X+50,Y+50,X+70,Y+50,'#1c1722',2)}
+}
+
+/* ------------------------------------------------------------------
+   AUDIO · a small procedural score for a city that lost its colour.
+   Everything is synthesised: a slow detuned drone bed, air, sparse
+   melody, long bell-metal shimmer, and one quiet accent per district.
+   The score opens up as the city remembers its colours.
+------------------------------------------------------------------- */
+const Sound={ready:false,muted:false,master:null,dry:null,send:null,padFilter:null,acc:{},district:'city',
+ nextShimmer:0,nextMelody:0,nextTick:0,lastPr:-1,noiseBuf:null,brownBuf:null};
+function noiseBuffer(ac,seconds,brown){
+ const len=Math.floor(ac.sampleRate*seconds),buf=ac.createBuffer(1,len,ac.sampleRate),d=buf.getChannelData(0);
+ let last=0;
+ for(let i=0;i<len;i++){
+  const w=Math.random()*2-1;
+  if(brown){last=(last+.02*w)/1.02;d[i]=last*3.5}
+  else d[i]=w;
+ }
+ return buf;
+}
+function impulse(ac,seconds){
+ const len=Math.floor(ac.sampleRate*seconds),buf=ac.createBuffer(2,len,ac.sampleRate);
+ for(let ch=0;ch<2;ch++){
+  const d=buf.getChannelData(ch);
+  for(let i=0;i<len;i++){const t=i/len;d[i]=(Math.random()*2-1)*Math.pow(1-t,2.8)}
+ }
+ return buf;
+}
+function tone(o){
+ if(!Sound.ready||Sound.muted)return;
+ const t=AC.currentTime,f=o.freq||440,dur=o.dur||.6,gain=o.gain||.06;
+ const osc=AC.createOscillator();osc.type=o.type||'sine';osc.frequency.setValueAtTime(f,t);
+ if(o.glide)osc.frequency.exponentialRampToValueAtTime(Math.max(20,f*o.glide),t+dur);
+ if(o.detune)osc.detune.value=o.detune;
+ const g=AC.createGain();
+ g.gain.setValueAtTime(.0001,t);
+ g.gain.exponentialRampToValueAtTime(gain,t+(o.attack||.01));
+ g.gain.exponentialRampToValueAtTime(.0001,t+dur);
+ let out=g;
+ if(AC.createStereoPanner){const p=AC.createStereoPanner();p.pan.value=o.pan||0;g.connect(p);out=p}
+ out.connect(Sound.dry);
+ if(o.send)out.connect(Sound.send);
+ osc.connect(g);osc.start(t);osc.stop(t+dur+.06);
+}
+function noiseHit(o){
+ if(!Sound.ready||Sound.muted)return;
+ const t=AC.currentTime,dur=o.dur||.2;
+ const src=AC.createBufferSource();src.buffer=Sound.noiseBuf;
+ const bp=AC.createBiquadFilter();bp.type=o.type||'bandpass';bp.frequency.value=o.freq||1200;bp.Q.value=o.q||1;
+ const g=AC.createGain();
+ g.gain.setValueAtTime(.0001,t);
+ g.gain.exponentialRampToValueAtTime(o.gain||.05,t+(o.attack||.004));
+ g.gain.exponentialRampToValueAtTime(.0001,t+dur);
+ let out=g;
+ if(AC.createStereoPanner){const p=AC.createStereoPanner();p.pan.value=o.pan||0;g.connect(p);out=p}
+ out.connect(Sound.dry);
+ if(o.send!==0)out.connect(Sound.send);
+ src.connect(bp);bp.connect(g);src.start(t,Math.random()*1.4,dur);
+}
+function setDistrict(d){
+ if(!Sound.ready||Sound.district===d)return;
+ Sound.district=d;
+ const t=AC.currentTime;
+ for(const k in Sound.acc){
+  const a=Sound.acc[k];
+  a.g.gain.cancelScheduledValues(t);
+  a.g.gain.setTargetAtTime(k===d?1:0,t,1.1);
+ }
+}
+function setBrightness(p){
+ if(!Sound.ready)return;
+ Sound.padFilter.frequency.setTargetAtTime(430+p*980,AC.currentTime,2.2);
+}
+function districtAt(x,y){
+ if(Math.hypot(x-2235,y-1810)<380)return 'foundry';
+ if(Math.hypot(x-2450,y-1250)<330)return 'canal';
+ if(Math.hypot(x-2235,y-760)<320)return 'press';
+ if(Math.hypot(x-680,y-1930)<300)return 'conservatory';
+ if(Math.hypot(x-1180,y-2330)<430)return 'bureau';
+ if(Math.hypot(x-430,y-955)<260)return 'archive';
+ return 'city';
+}
+function audioTick(){
+ if(!Sound.ready||Sound.muted)return;
+ const t=AC.currentTime;
+ if(t>Sound.nextShimmer){
+  Sound.nextShimmer=t+3.5+Math.random()*7;
+  const n=[659.25,783.99,880,1046.5,1174.66,1318.5];
+  tone({freq:n[Math.floor(Math.random()*n.length)],type:'sine',dur:4+Math.random()*3,gain:.016,attack:.5,send:1,pan:(Math.random()-.5)*.8});
+ }
+ if(t>Sound.nextMelody){
+  Sound.nextMelody=t+5+Math.random()*4.5;
+  const scale=[293.66,349.23,392,440,523.25,587.33];
+  let n=scale[Math.floor(Math.random()*scale.length)];
+  if(Math.random()<.15)n=415.3;
+  tone({freq:n,type:'triangle',dur:1.8,gain:.038,attack:.012,send:.8,pan:(Math.random()-.5)*.5});
+  if(Math.random()<.45)tone({freq:n*1.5,type:'sine',dur:1.2,gain:.016,attack:.03,send:.85});
+ }
+ if((Sound.district==='press'||Sound.district==='bureau')&&t>Sound.nextTick){
+  Sound.nextTick=t+(Sound.district==='press'?.62:.95);
+  noiseHit({dur:.05,freq:Sound.district==='press'?1500:2100,q:2.2,gain:.02,pan:.2,send:.3});
+ }
+}
+function stepSound(){
+ noiseHit({dur:.085,freq:480+Math.random()*280,q:.9,gain:.028,pan:(Math.random()-.5)*.5,send:.1});
+}
+function paintSound(tool){
+ const base=[523.25,392,659.25,293.66][tool]||440;
+ noiseHit({dur:tool===1?.5:.26,freq:tool===1?2500:1500,q:.6,gain:tool===1?.055:.04,send:.5,pan:(Math.random()-.5)*.6});
+ tone({freq:base,type:'triangle',dur:.5,gain:.035,attack:.005,send:.7,glide:tool===2?1.5:1});
+}
+function pickupSound(){
+ tone({freq:587.33,type:'sine',dur:.5,gain:.05,send:.7});
+ setTimeout(()=>tone({freq:880,type:'sine',dur:.9,gain:.04,send:.85}),110);
+}
+function chime(i,dur=2.2){
+ if(!Sound.ready)return;
+ const f=[392,440,523.25,587.33,659.25][i%5];
+ tone({freq:f,type:'triangle',dur,gain:.085,attack:.008,send:.85});
+ tone({freq:f*2,type:'sine',dur:dur*.7,gain:.028,attack:.012,send:.9,pan:-.25});
+ tone({freq:f*1.5,type:'sine',dur:dur*.55,gain:.016,attack:.02,send:.9,pan:.3});
+}
+function bellChime(){
+ if(!Sound.ready)return;
+ const base=130.81;
+ [[1,3.8,.10],[2.02,3.0,.05],[2.76,2.4,.045],[4.07,1.8,.03],[5.43,1.4,.02],[8.1,1.0,.012]]
+  .forEach((p,i)=>tone({freq:base*p[0],type:'sine',dur:p[1],gain:p[2],attack:.006,send:.95,pan:i%2?.35:-.35}));
+}
+function ambience(){
+ if(AC)return;
+ try{
+  AC=new(window.AudioContext||window.webkitAudioContext)();
+  const S=Sound;S.ready=true;
+  const comp=AC.createDynamicsCompressor();
+  comp.threshold.value=-18;comp.knee.value=16;comp.ratio.value=2.6;comp.attack.value=.02;comp.release.value=.35;
+  S.master=AC.createGain();S.master.gain.value=.85;
+  S.master.connect(comp);comp.connect(AC.destination);
+  const conv=AC.createConvolver();conv.buffer=impulse(AC,3.8);
+  const wet=AC.createGain();wet.gain.value=.5;
+  S.send=AC.createGain();S.send.gain.value=.9;
+  S.send.connect(conv);conv.connect(wet);wet.connect(S.master);
+  S.dry=AC.createGain();S.dry.gain.value=1;S.dry.connect(S.master);
+  S.noiseBuf=noiseBuffer(AC,2,false);
+  S.brownBuf=noiseBuffer(AC,6,true);
+  const filt=AC.createBiquadFilter();filt.type='lowpass';filt.frequency.value=480;filt.Q.value=.8;
+  filt.connect(S.dry);filt.connect(S.send);S.padFilter=filt;
+  const voices=[[73.42,'sine',.030],[110,'sine',.022],[146.83,'triangle',.014],[174.61,'triangle',.011],[220,'sine',.009],[329.63,'sine',.004]];
+  voices.forEach((v,i)=>{
+   const o=AC.createOscillator();o.type=v[1];o.frequency.value=v[0];o.detune.value=(Math.random()-.5)*10;
+   const g=AC.createGain();g.gain.value=v[2]*.55;
+   const lfo=AC.createOscillator();lfo.frequency.value=.026+i*.019;
+   const lg=AC.createGain();lg.gain.value=v[2]*.45;
+   lfo.connect(lg);lg.connect(g.gain);
+   o.connect(g);g.connect(filt);o.start();lfo.start();
+  });
+  const air=AC.createBufferSource();air.buffer=S.brownBuf;air.loop=true;
+  const ab=AC.createBiquadFilter();ab.type='bandpass';ab.frequency.value=320;ab.Q.value=1.2;
+  const ag=AC.createGain();ag.gain.value=.045;
+  const alfo=AC.createOscillator();alfo.frequency.value=.043;
+  const alg=AC.createGain();alg.gain.value=.028;alfo.connect(alg);alg.connect(ag.gain);
+  air.connect(ab);ab.connect(ag);ag.connect(S.dry);ag.connect(S.send);air.start();alfo.start();
+  function accent(name,build){
+   const g=AC.createGain();g.gain.value=0;g.connect(S.dry);g.connect(S.send);
+   build(g);S.acc[name]={g};
+  }
+  accent('foundry',g=>{
+   [[92,.05],[138.5,.025]].forEach(v=>{const o=AC.createOscillator();o.type='sine';o.frequency.value=v[0];const gg=AC.createGain();gg.gain.value=v[1];o.connect(gg);gg.connect(g);o.start()});
+  });
+  accent('canal',g=>{
+   const s=AC.createBufferSource();s.buffer=S.brownBuf;s.loop=true;
+   const b=AC.createBiquadFilter();b.type='bandpass';b.frequency.value=780;b.Q.value=2.4;
+   const gg=AC.createGain();gg.gain.value=.045;
+   const l=AC.createOscillator();l.frequency.value=.31;const lg2=AC.createGain();lg2.gain.value=.016;l.connect(lg2);lg2.connect(gg.gain);
+   s.connect(b);b.connect(gg);gg.connect(g);s.start();l.start();
+  });
+  accent('conservatory',g=>{
+   const o=AC.createOscillator();o.type='sine';o.frequency.value=196;const gg=AC.createGain();gg.gain.value=.03;o.connect(gg);gg.connect(g);o.start();
+  });
+  accent('press',g=>{
+   const o=AC.createOscillator();o.type='sine';o.frequency.value=55;const gg=AC.createGain();gg.gain.value=.04;o.connect(gg);gg.connect(g);o.start();
+  });
+  accent('bureau',g=>{
+   const o=AC.createOscillator();o.type='sine';o.frequency.value=82.4;const gg=AC.createGain();gg.gain.value=.035;o.connect(gg);gg.connect(g);o.start();
+  });
+  accent('archive',g=>{
+   const o=AC.createOscillator();o.type='sine';o.frequency.value=61.7;const gg=AC.createGain();gg.gain.value=.04;o.connect(gg);gg.connect(g);o.start();
+  });
+  const now=AC.currentTime;
+  S.nextShimmer=now+2;S.nextMelody=now+5;S.nextTick=now+1;
+  document.addEventListener('visibilitychange',()=>{
+   if(!AC)return;
+   if(document.hidden){if(AC.suspend)AC.suspend()}
+   else{if(AC.resume)AC.resume()}
+  });
+ }catch(e){}
+}
+function toggleMute(){
+ if(!Sound.ready){toast('Sound starts when you enter the city.');return}
+ Sound.muted=!Sound.muted;bgm.muted=Sound.muted;
+ Sound.master.gain.setTargetAtTime(Sound.muted?0:.85,AC.currentTime,.15);
+ toast(Sound.muted?'Sound off · press M to listen again':'Sound on · listen for the changes');
+}
+function addNote(txt){if(!notes.includes(txt))notes.push(txt)}
+function tryMural(px,py){
+ for(const m of murals){
+  if(m.done||Math.hypot(m.x+m.w/2-px,m.y+m.h/2-py)>m.w*.8)continue;
+  if(!collected.has(m.need)){toast('The wall drinks your paint and asks for '+pigmentNames[m.need]+'. You do not carry it yet.');return}
+  m.done=true;story.murals++;player.ink=Math.min(12,player.ink+1);chime(m.need);story.stage=Math.max(story.stage,2);
+  addNote('Mural restored — '+m.title+': '+m.memory);say('THE WALL REMEMBERS · '+m.title,m.memory);dialogTimer=11;updateHud();return;
+ }
+}
+function tryMemoryStone(px,py){
+ for(const s of memoryStones){
+  if(s.lit||Math.hypot(s.x-px,s.y-py)>75)continue;
+  s.lit=true;player.ink=Math.min(12,player.ink+1);chime(s.tone);
+  addNote('Memory stone awakened: '+s.text);say('ECHO IN STONE',s.text);dialogTimer=10;
+  toast('A quiet memory surfaces · +1 ink');updateHud();return;
+ }
+}
+function tryCanalLantern(px,py){
+ let litNow=0;
+ for(const l of canalLanterns){
+  if(!l.lit&&Math.hypot(l.x-px,l.y-py)<70){
+   l.lit=true;litNow++;
+   effects.push({x:l.x,y:l.y,r:45,life:.7,max:.7,color:colors[l.c]});
+  }
+ }
+ if(litNow){
+  chime(2,1.6);
+  const total=canalLanterns.filter(x=>x.lit).length;
+  if(total===canalLanterns.length){
+   player.ink=Math.min(12,player.ink+2);
+   addNote('All four canal lanterns relit along the eastern quay. Tomas finally smiled.');
+   toast('All four ferry lanterns glow over the canal · +2 ink');
+  } else {
+   toast('Ferry lantern relit ('+total+' / '+canalLanterns.length+')');
+  }
+  updateHud();
+ }
+}
+function tryFoundryBell(px,py){
+ if(Math.hypot(2235-px,1810-py)>72)return;
+ bellPulse=1;bellChime();
+ for(const e of enemies){
+  if(e.alive&&Math.hypot(e.x-2235,e.y-1810)<340){
+   e.alive=false;
+   effects.push({x:e.x,y:e.y,r:60,life:.8,max:.8,color:'#ffd36b'});
+  }
+ }
+ if(!story.bellRung){
+  story.bellRung=true;
+  player.ink=Math.min(12,player.ink+1);
+  addNote('You struck the uncast foundry bell with your brush. Its resonance cleared the shadows from the yard.');
+  say('THE UNCAST BELL','Even without a clapper, the bronze remembers how to sing. The ash in the yard settles.');
+  dialogTimer=9;
+ } else {
+  toast('The uncast bell hums softly across the foundry yard.');
+ }
+ updateHud();
+}
+function quill(){
+ const n='MR. QUILL';
+ if(story.fate==='seal')say(n,'Sealed. Permanent. Nobody will ever scrub them. Nobody will ever sign them either. Please do not look at me like that.');
+ else if(story.fate)say(n,'Unprotected. The weather will have opinions. So will my office. I find I do not mind.');
+ else if(story.murals>=4){pending=true;solaPending=false;say(n,'Four unlicensed walls, all in one hand. I can stamp them with the city seal: permanent, protected, forever. The seal covers the signature, of course. Or I can walk away, and they survive on their own. [Z] Let him seal them · [X] Refuse, and leave them to the weather.');dialogTimer=60}
+ else if(story.murals>0)say(n,'Unlicensed restoration. I should file something. ...I cannot find the form. Strange. I used to know where everything was.');
+ else if(story.pressPrinted)say(n,'There is a broadsheet on the fountain wall bearing a word this Office struck from record. Unlicensed typography. I am required to file a report. I have mislaid the requirement. It may turn up. It may not.');
+ else say(n,'I do not remove color, you understand. I merely approve it. Approval, I find, removes it all by itself.');
+}
+function sola(){
+ const n='SOLA · THE FOUNDRY BELL-TENDER';
+ if(story.solaChoice==='walked')say(n,'Walking out before they could shrink your work—there is a kind of grace in that, even when it leaves an empty room.');
+ else if(story.solaChoice==='worn')say(n,'A slow erosion is harder to name than a storm. You only notice the metal has thinned when it stops ringing.');
+ else if(story.murals>0||story.clues>0){solaPending=true;pending=false;say(n,'You have been reading what they left behind. Tell me honestly: did the artist leave on their own terms, or did the city wear them down until leaving was the only space left? [Q] Walked out on their own terms · [R] The city wore them down');dialogTimer=60}
+ else say(n,collected.size>=3?npcs.find(x=>x.role==='belltender').after:npcs.find(x=>x.role==='belltender').line);
+}
+function tomas(){
+ const n='TOMAS · THE NIGHT BOATMAN';
+ const lit=canalLanterns.filter(l=>l.lit).length;
+ if(lit===canalLanterns.length)say(n,'Every lantern along the quay is burning again. Look at the water—even the dark holds color when something is watching over it.');
+ else if(lit>0)say(n,'You lit '+lit+' of the old quay lanterns. Paint the rest along the water’s edge if you want to see the canal wake up.');
+ else say(n,collected.size>=3?npcs.find(x=>x.role==='boatman').after:npcs.find(x=>x.role==='boatman').line);
+}
+function liora(){
+ const n='LIORA · THE ARCHIVIST';
+ if(story.archiveOpened){
+  if(story.ended){
+   if(story.fate==='seal')say(n,'You chose safety for the walls. I understand the impulse. Every folder in this annex is a small safety that cost someone a piece of themselves.');
+   else if(story.fate==='sun')say(n,'You left the signatures visible. That is rarer than most people know. The drawers feel less heavy when someone refuses the stamp.');
+   else say(n,'The final canvas is signed. The archive still holds what came before it. I will keep the lights on a little longer.');
+  } else if(story.solaChoice==='walked')say(n,'You told Sola they left on their own terms. The rejection letter in the drawer reads differently when you believe that.');
+  else if(story.solaChoice==='worn')say(n,'You told Sola the city wore them down. The letter agrees. It is written in the careful language of people who never raise their voices.');
+  else say(n,'You opened the lower drawer. Most people never do. The letter is still there if you want to read it again.');
+ } else if(story.murals>=2 || story.clues>=2){
+  say(n,'There is a lower drawer I was told never to open. The key is long gone, but the latch is tired. If you press E near the cabinet, it may give. I will not stop you.');
+ } else if(collected.size>=3){
+  say(n,npcs.find(x=>x.role==='archivist').after);
+ } else {
+  say(n,npcs.find(x=>x.role==='archivist').line);
+ }
+}
+function ines(){
+ const n='INES · THE TYPESETTER';
+ const w=story.words.length;
+ if(story.words.length===5&&!story.sentenceTold){
+  story.sentenceTold=true;player.ink=Math.min(12,player.ink+1);chime(4);
+  say(n,'Eleven words. That was the whole sentence. You have found the five they pulled from the type cases—'+story.words.join(', ')+'. The six that survived were the small ones: the, of, and, a. Small words are harmless. Any sentence made only of them says nothing, which is why they were allowed to stay. The arrangement is gone; it cannot be rebuilt. But anyone who has read the five can feel the shape of what stood between them. Here. The sixth block was in my apron the day they came. I have kept it warm for years. [The press hums · +1 ink]');
+  addNote('Ines told you the sealed sentence was eleven words long. The five struck blocks were pulled from its heart; only the small, harmless words were left behind. The arrangement is lost. The shape of it is not. She kept a sixth block, all these years, warm in her apron.');
+  toast('The shape of the sentence · +1 ink');
+  dialogTimer=14;updateHud();
+ } else if(story.ended){
+  if(story.pressPrinted)say(n,'“'+story.pressWord+'.” Of all the words they sealed, you set that one back into the world. The sentence is still broken. But it breathes.');
+  else say(n,'The canvas is signed and my press is still sealed. Perhaps that is honest. Not every ending gets to be tidy.');
+ } else if(story.pressPrinted){
+  say(n,'The press runs again, one word at a time. Bring me nothing else—just walk past the broadsheets sometimes, so they know someone read them.');
+ } else if(w>=2){
+  printPending=true;pending=false;solaPending=false;
+  say(n,'You carry struck letters. I can hear them clicking against each other in your pockets. Set one on the press and I will print it—one broadsheet, hung where the Office cannot reach before morning. ['+story.words.map((x,i)=>(i+1)+'] '+x).join(' · [')+']');
+  dialogTimer=60;
+ } else if(w===1){
+  say(n,'“'+story.words[0]+'.” A good word. Disapproved, of course. Find me its siblings—struck letters were scattered through the city when they emptied the type cases. Two at least, and the press will speak.');
+ } else if(story.murals>0||story.clues>0){
+  say(n,'They sealed the press for one sentence. Eleven words, and no record of what they were—only that the city was “not ready for their arrangement.” The letters themselves were confiscated. Some are said to still lie where they were dropped.');
+ } else {
+  say(n,npcs.find(x=>x.role==='typesetter').after);
+ }
+}
+function kael(){
+ const n='KAEL · THE DYE-MAKER';
+ if(story.prismaticDye){
+  if(story.canvasPainted){
+   say(n,'You showed them the truth. The artist is in the walls now, and they are no longer afraid. The vat will keep humming, a quiet rebellion in the dark.');
+  } else {
+   say(n,'The vat is ready. Take the prismatic dye to the grey canvas in the corner. It has been waiting for a color that does not exist in their ledgers.');
+  }
+ } else if(collected.size>=2){
+  vatPending=true;pending=false;
+  say(n,'The vat is hungry. It can forge a Prismatic Dye, a color that defies their categories. But it requires a sacrifice. One of your pigments will be lost to the mix forever. [Y] Pour a pigment into the vat · [N] Keep your colors safe');
+  dialogTimer=60;
+ } else {
+  say(n,collected.size>=1?'The vat needs at least two pure pigments to spark a new color. You only carry '+collected.size+'. Keep searching the city.':npcs.find(x=>x.role==='dyemaker').line);
+ }
+}
+function bureau(){
+ const n='OTTOLINE · CLERK OF SMALL ADJUSTMENTS';
+ if(story.ledger==='adjusted'){
+  say(n,'Entry recorded. Your signature will be, let us say, proportionate. The city thanks you for your cooperation, which it has decided you gave.');
+ } else if(story.ledger==='erased'){
+  say(n,'You struck out Entry 0001. I should report it. I have been holding the form for an hour now. It is very small. I cannot find the box.');
+ } else if(story.ledger==='closed'){
+  say(n,'You closed the ledger without writing in it. Almost nobody does that. The pen is still warm, if you change your mind.');
+ } else {
+  story.bureauSeen=true;
+  bureauPending=true;pending=false;solaPending=false;vatPending=false;printPending=false;
+  say(n,'Every adjustment the city ever asked of its artists is in this book. Four thousand and eleven entries, each one small enough to agree to. There is a blank line at the bottom, and a pen beside it. [V] Write an adjustment about yourself · [B] Strike out Entry 0001 · [X] Close the ledger');
+  dialogTimer=60;
+ }
+}
+function chooseBureau(k){
+ bureauPending=false;
+ if(k==='v'){
+  story.ledger='adjusted';
+  tools.forEach(t=>t.range=Math.round(t.range*.8));
+  chime(1);
+  addNote('You wrote your own entry in the Bureau ledger: “Signature, smaller. Colour, quieter. Please.” It was granted at once, the way these things always are.');
+  say('THE LEDGER','The ink dries faster than you expect. Something in your pocket weighs a little less. Your colours come out quieter now, and the city finds them much easier to approve of.');
+  toast('You made yourself smaller · your reach is shorter');
+ } else if(k==='b'){
+  story.ledger='erased';
+  player.ink=Math.min(12,player.ink+2);
+  chime(4);setTimeout(()=>chime(2),280);
+  addNote('You struck out Entry 0001 — the first adjustment the city ever asked of an artist: “Make the wall smaller, so the work will fit.” Behind you, a beige square that had been approved for forty years began, quietly, to have colours again.');
+  say('THE LEDGER','You draw the pen through the first line and the paper gives under it. Entry 0001. The very first one. Somewhere behind you, a painting remembers what it was, and the hall stops holding its breath.');
+  toast('Entry 0001 struck · the hall remembers colour · +2 ink');
+ } else {
+  story.ledger='closed';
+  chime(0);
+  say(n2(),'You close the ledger. That is also a kind of entry, I suppose. I will leave the blank line blank.');
+  addNote('You closed the Bureau ledger without writing in it. Ottoline left the blank line blank.');
+ }
+ dialogTimer=12;updateHud();
+}
+function n2(){return 'OTTOLINE · CLERK OF SMALL ADJUSTMENTS'}
+function chooseVat(k){
+ vatPending=false;
+ if(k==='y'){
+  const sacrificedIdx = [...collected][0];
+  const sacrificedName = pigmentNames[sacrificedIdx];
+  collected.delete(sacrificedIdx);
+  story.prismaticDye=true;
+  chime(3);
+  effects.push({x:680,y:1960,r:80,life:2,max:2,color:'#ffffff'});
+  addNote('You sacrificed the '+sacrificedName+' pigment to forge the Prismatic Dye. The vat now swirls with a color that defies the Office.');
+  say('KAEL · THE DYE-MAKER','It is done. The '+sacrificedName+' is gone, but look at the vat. It is no longer grey. It is everything at once. Take it to the canvas in the corner.');
+ } else {
+  say('KAEL · THE DYE-MAKER','A wise choice. Some things are not meant to be unmade. Keep your colors safe.');
+ }
+ dialogTimer=9;updateHud();
+}
+function pressClack(){
+ if(!Sound.ready)return;
+ [0,.13,.26].forEach((off,i)=>{
+  setTimeout(()=>{
+   noiseHit({dur:.08,freq:1000-i*180,q:.9,gain:.07,send:.25});
+   tone({freq:180+i*40,type:'square',dur:.08,gain:.028,attack:.004,send:.15});
+  },off*1000);
+ });
+}
+function chooseWord(n){
+ if(!printPending)return;
+ const word=story.words[n];
+ if(!word){toast('That block is not in your pockets. ['+story.words.map((x,i)=>(i+1)+'] '+x).join(' · [')+']');return;}
+ printPending=false;
+ story.pressWord=word;story.pressPrinted=true;
+ player.ink=Math.min(12,player.ink+2);
+ chime(4);pressClack();
+ npcs.forEach(x=>{if(x.pressComment)x._pressReady=true});
+ addNote('You set the struck word “'+word+'” on the sealed press, and Ines printed one broadsheet. It hangs now on four walls of the city. +2 ink');
+ say('THE OLD PRESS','The roller drags, the platen falls—three clacks like a heartbeat remembering itself. A broadsheet slides out, still warm. Ines hangs the first copy herself, and steps back as if the wall might object. It does not.');
+ toast('“'+word+'” is in print again · +2 ink');
+ dialogTimer=10;updateHud();
+}
+function choose(k){
+ pending=false;story.fate=k==='z'?'seal':'sun';chime(k==='z'?0:4);
+ if(k==='z'){say('MR. QUILL','Thank you. I will bring the stamp. You will find it is very quiet, being safe.');addNote('You let Mr. Quill seal the murals. They will outlast the city. They will never be signed.')}
+ else{murals.slice(0,3).forEach((m,i)=>enemies.push({x:m.x+60,y:m.y+120,hp:2,phase:i,alive:true}));say('MR. QUILL','Then they stay as they are: strange, alive, and signed. I will tell the Office I never saw them. It will be the only lie in thirty years that felt like work.');addNote('You refused the seal. The murals keep their small suns, and the dark has noticed them.')}
+ dialogTimer=9;updateHud();
+}
+function chooseSola(k){
+ solaPending=false;story.solaChoice=k==='q'?'walked':'worn';chime(k==='q'?3:1);
+ if(k==='q'){say('SOLA · THE FOUNDRY BELL-TENDER','Maybe the title on the final canvas was never a threat from the city. Maybe it was the artist deciding what part of themselves had to die so the rest could breathe.');addNote('You told Sola the artist left on their own terms.')}
+ else{say('SOLA · THE FOUNDRY BELL-TENDER','Aye. One polite note, one trimmed frame, one quiet evening at a time. That is how a city empties its own soul.');addNote('You told Sola the city wore the artist down.')}
+ dialogTimer=9;updateHud();
+}
+function finale(){
+ story.ended=true;worldPaint+=60;chime(4);setTimeout(()=>chime(2),400);setTimeout(()=>chime(0),800);
+ const t=story.fate==='seal'?'You paint until the canvas is full. A city seal waits in the corner, already inked. You set the brush beside it instead and sign with a small sun. Safe is not the same as finished.':story.fate==='sun'?'You paint until your hands remember something. Then, in the lowest corner, a small sun: your signature, or theirs. The distinction no longer matters. The title was never an instruction. It was a warning, and you are allowed to ignore it.':'You paint until the canvas is full, then sign it with a small sun. Nobody will stamp it. Nobody will call it pleasant. It is simply there, and so are you.';
+ addNote('The final canvas: '+t);say('THE FINAL CANVAS',t);dialogTimer=18;updateHud();
+}
+function rect(x,y,w,h,c){ctx.fillStyle=c;ctx.fillRect(x-camera.x,y-camera.y,w,h)}
+function circle(x,y,r,c){ctx.fillStyle=c;ctx.beginPath();ctx.arc(x-camera.x,y-camera.y,r,0,Math.PI*2);ctx.fill()}
+function line(x1,y1,x2,y2,c,w=1){ctx.strokeStyle=c;ctx.lineWidth=w;ctx.beginPath();ctx.moveTo(x1-camera.x,y1-camera.y);ctx.lineTo(x2-camera.x,y2-camera.y);ctx.stroke()}
+function toast(t){const el=document.getElementById('toast');el.textContent=t;el.style.opacity=1;clearTimeout(toast.timer);toast.timer=setTimeout(()=>el.style.opacity=0,2600)}
+function say(name,text){document.getElementById('speaker').textContent=name;document.getElementById('words').textContent=text;document.getElementById('dialog').style.display='block';dialogTimer=7}
+function toggleJournal(){const j=document.getElementById('journal');j.style.display=j.style.display==='flex'?'none':'flex'}
+document.getElementById('closeJournal').onclick=toggleJournal;
+addEventListener('keydown',e=>{
+ if(!started)return;
+ const k=e.key.toLowerCase();
+ if(e.key==='Escape'){
+  pending=false;solaPending=false;printPending=false;vatPending=false;bureauPending=false;
+  document.getElementById('journal').style.display='none';
+  document.getElementById('dialog').style.display='none';
+  clearMoveKeys();
+ }
+ if(k==='j'){toggleJournal();clearMoveKeys()}
+ if(k==='m')toggleMute();
+ if(k==='e')interact();
+ if(pending&&(k==='z'||k==='x'))choose(k);
+ if(solaPending&&(k==='q'||k==='r'))chooseSola(k);
+ if(vatPending&&(k==='y'||k==='n'))chooseVat(k);
+ if(bureauPending&&(k==='v'||k==='b'||k==='x'))chooseBureau(k);
+ if(e.code==='Space'&&document.getElementById('journal').style.display!=='flex')paint();
+ if(printPending&&['1','2','3','4','5'].includes(e.key))chooseWord(Number(e.key)-1);
+ else if(['1','2','3','4'].includes(e.key))switchTool(Number(e.key)-1);
+});
+function interact(){
+ if(story.stage>=3&&!story.ended&&Math.hypot(player.x-1330,player.y-1740)<90){finale();return}
+ if(Math.hypot(2235-player.x,735-player.y)<55){
+  if(story.pressPrinted)say('THE SEALED PRESS','“'+story.pressWord+'” sits in the type bed now, set twice: once in lead, once in memory. The official seal hangs off the frame by one tack, unhooked from the inside.');
+  else if(story.words.length>=2)ines();
+  else if(story.words.length===1)say('THE SEALED PRESS','The type case stands open and nearly bare. One struck letter waits in your pocket. The press needs at least two before a sentence will hold its breath.');
+  else say('THE SEALED PRESS','A hand press under an official seal. The type case is empty except for dust and one deep groove, as if a single line of lead lay there for years. The groove still smells faintly of ink.');
+  return;
+ }
+ if(Math.hypot(420-player.x,955-player.y)<40){
+  if(story.archiveOpened){
+   say('THE REJECTION DRAWER','The letter is still there. The ink has not faded. Neither has the quiet refusal it contains.');
+  } else if(story.murals>=2 || story.clues>=2 || collected.size>=3){
+   story.archiveOpened=true;
+   story.clues++;
+   player.ink=Math.min(12,player.ink+1);
+   chime(4);
+   addNote('Rejection letter from the Office of Pleasant Surfaces: “Proposal declined. Signature size exceeds guideline. Narrative content deemed non-neutral. Please resubmit with reduced personal presence.” Beneath it, in a different hand: “I will not make myself smaller again.”');
+   say('THE REJECTION DRAWER','The latch gives. Inside: a formal rejection and a single line written after it. The city asked for less of the artist. The artist answered by leaving the rest of themselves out of the frame.');
+   toast('You opened the lower drawer · +1 ink · a new clue');
+   updateHud();
+  } else {
+   say('THE REJECTION DRAWER','A heavy filing cabinet. The lower drawer is locked from long disuse. Something about the room suggests it will open when the walls have more to say.');
+  }
+  return;
+ }
+ if(Math.hypot(680-player.x,1960-player.y)<60){
+  kael();
+  return;
+ }
+ if(Math.hypot(730-player.x,1890-player.y)<60){
+  if(story.prismaticDye){
+   if(!story.canvasPainted){
+    story.canvasPainted=true;
+    player.ink=Math.min(12,player.ink+2);
+    chime(4);
+    addNote('The Grey Canvas: You painted it with the Prismatic Dye. The swirling colors reveal a hidden truth: The artist did not vanish. They dissolved themselves into the city\'s grey to hide the last pure colors from the Office. You are painting them back into existence.');
+    say('THE GREY CANVAS','The canvas drinks the prismatic dye. For a moment, the room is filled with the smell of turpentine and old rain. A face emerges from the swirls, smiling. They were here all along.');
+    toast('The artist\'s truth is revealed · +2 ink');
+    dialogTimer=12;updateHud();
+   } else {
+    say('THE GREY CANVAS','The canvas glows with a quiet, defiant light. The artist is in the walls now, and they are no longer afraid.');
+   }
+  } else {
+   say('THE GREY CANVAS','A blank, grey canvas. It feels heavy, as if it is waiting for a color that does not yet exist.');
+  }
+  return;
+ }
+ let nearest=null,dist=78;
+ for(const n of npcs){let d=Math.hypot(n.x-player.x,n.y-player.y);if(d<dist){dist=d;nearest=n}}
+ for(const g of signs){let d=Math.hypot(g.x-player.x,g.y-player.y);if(d<dist){dist=d;nearest={...g,type:'sign'}}}
+ for(const s of memoryStones){let d=Math.hypot(s.x-player.x,s.y-player.y);if(d<dist){dist=d;nearest={...s,type:'stone'}}}
+ for(let i=0;i<pigments.length;i++){let p=pigments[i],d=Math.hypot(p.x-player.x,p.y-player.y);if(d<dist){dist=d;nearest={...p,type:'pigment',idx:i}}}
+ for(let i=0;i<items.length;i++){if(items[i].taken)continue;let it=items[i],d=Math.hypot(it.x-player.x,it.y-player.y);if(d<dist){dist=d;nearest={...it,type:'item',idx:i}}}
+ if(nearest){
+  if(nearest.type==='pigment'){
+   if(!collected.has(nearest.idx)){collected.add(nearest.idx);addNote(nearest.name+' pigment — '+nearest.desc);player.ink=Math.min(12,player.ink+2);story.stage=Math.max(story.stage,1);toast('Found '+nearest.name+' pigment · +2 ink');pickupSound();updateHud();}
+   else say('YOUR SKETCHBOOK','You already collected this color. It still glows a little.');
+  } else if(nearest.type==='stone'){
+   say('MEMORY STONE',nearest.lit?nearest.text:'A carved stone waiting for a touch of paint (use SPACE nearby).');
+  } else if(nearest.type==='sign'){say('NOTICE',nearest.text);addNote('Notice: '+nearest.text);updateHud();
+  } else if(nearest.type==='item'){
+   let it=items[nearest.idx];it.taken=true;
+   if(it.type==='tea')player.health=Math.min(100,player.health+35);
+   if(it.type==='ink')player.ink=Math.min(12,player.ink+3);
+   if(it.type==='key')player.keys++;
+   if(it.type==='page'){story.clues++;story.stage=Math.max(story.stage,2)}
+   if(it.type==='word'){story.words.push(it.word);player.ink=Math.min(12,player.ink+1);toast('Struck type recovered · +1 ink · '+story.words.length+' word(s) carried');}
+   addNote('Collected: '+it.name+' — '+it.detail);say('ITEM FOUND · '+it.name,it.detail);pickupSound();updateHud();
+  } else {
+   if(nearest.role==='clerk')quill();
+   else if(nearest.role==='belltender')sola();
+   else if(nearest.role==='boatman')tomas();
+   else if(nearest.role==='archivist')liora();
+   else if(nearest.role==='typesetter')ines();
+   else if(nearest.role==='dyemaker')kael();
+   else if(nearest.role==='adjuster')bureau();
+   else if(nearest.role==='curator'&&story.stage>=3&&story.fate){say('THE CURATOR',(story.fate==='seal'?'You let the Office keep them safe. I understand. I did the same once, with every canvas I ever loved. The final canvas is still waiting below me, unsealed.':'You left them unprotected. Good. A wall that can be lost is a wall that can be loved. The final canvas waits just below me.')+(story.ledger==='erased'?' And the Bureau tells me you struck out Entry 0001. Then you already understand what this room is.':story.ledger==='adjusted'?' The Bureau tells me you wrote a line of your own. I will not ask what it said.':''))}
+   else if(nearest.role==='curator'&&(collected.size===5||story.prismaticDye)&&player.keys>0){
+    story.stage=3;
+    const dyeText=story.prismaticDye?'You forged a new color, sacrificing an old one. A bold choice. The gallery key is in your hand. The last canvas is yours.':'You found the colors. You found the key. But the title was never an instruction. It was what the city did to every person who dared to make something. The last canvas is yours. Paint what you wish had happened.';
+    say('THE CURATOR',dyeText);
+   }
+   else if(nearest.role==='curator'&&(collected.size===5||story.prismaticDye)){
+    const dyeText=story.prismaticDye?'You have a color that defies the Office, and the will to use it. Now find the brass gallery key.':'You have the colors. Now find the brass gallery key. It is somewhere in the eastern quarter.';
+    say('THE CURATOR',dyeText);
+   }
+   else if(nearest.role==='curator'){say(nearest.name,'Five pigments are missing from the city. Bring them back, and find the gallery key. Then we can open the last room.');}
+   else {
+    if(nearest._pressReady){nearest._pressReady=false;say(nearest.name,nearest.pressComment.replaceAll('{w}',story.pressWord))}
+    else say(nearest.name,collected.size>=3?nearest.after:nearest.line);
+   }
+   addNote('A conversation with '+nearest.name);
+   story.stage=Math.max(story.stage,1);updateHud();
+  }
+ } else if(Math.hypot(2235-player.x,1810-player.y)<80){
+  say('THE UNCAST BELL','A heavy bronze bell resting beside the cooling vat. Use SPACE with any tool to strike its rim.');
+ } else say('THE CITY','Nothing here but the sound of your footsteps. Keep wandering.');
+}
+function paint(){
+ const tool=tools[player.selected];
+ if(tool.cost>player.ink){toast('Not enough ink for '+tool.name+'. Find a bottle or pigment.');return}
+ player.ink-=tool.cost;
+ paintSound(player.selected);
+ const px=player.x+Math.cos(player.face)*tool.range*.55,py=player.y+Math.sin(player.face)*tool.range*.55;
+ effects.push({x:px,y:py,r:tool.range*.42,life:.55,max:.55,color:colors[(player.selected+collected.size)%colors.length]});
+ if(player.selected===0||player.selected===1){
+  for(let i=0;i<(player.selected===0?9:28);i++){let a=Math.random()*Math.PI*2,r=Math.random()*tool.range*.45;paintMarks.push({x:px+Math.cos(a)*r,y:py+Math.sin(a)*r,c:colors[(player.selected+collected.size)%colors.length],r:2+Math.random()*5,life:12})}
+ }
+ let hit=0;
+ for(const e of enemies){if(!e.alive)continue;let d=Math.hypot(e.x-px,e.y-py);if(d<tool.range*.7){e.hp-=player.selected===2?2:1;hit++;if(e.hp<=0){e.alive=false;player.ink=Math.min(12,player.ink+1);addNote('A shadow dissolved into color.');}}}
+ if(hit)toast('The dark recoils from your art. '+hit+' shadow(s) struck.');
+ worldPaint++;
+ tryMural(px,py);
+ tryMemoryStone(px,py);
+ tryCanalLantern(px,py);
+ tryFoundryBell(px,py);
+ updateHud();
+}
+function switchTool(n){player.selected=n;document.getElementById('tool').textContent='Tool: '+tools[n].name;toast('Equipped '+tools[n].name+' · '+tools[n].desc)}
+function updateHud(){
+ document.getElementById('health').textContent='Health '+Math.ceil(player.health);
+ document.getElementById('shards').textContent='Pigments '+collected.size+' / 5';
+ document.getElementById('ink').textContent='Ink '+player.ink;
+ document.getElementById('tool').textContent='Tool: '+tools[player.selected].name;
+ const hasAllColors = collected.size === 5 || story.prismaticDye;
+ document.getElementById('objective').textContent = story.ended
+  ? 'The canvas is signed. The city is awake. Wander as long as you like.'
+  : story.stage >= 3
+   ? 'Stand before the final canvas, just below the Curator, and press E.'
+   : hasAllColors && player.keys
+    ? 'Return to the Curator. The gallery can be opened.'
+    : hasAllColors
+     ? 'Find the brass gallery key in the eastern quarter.'
+     : 'Find the lost pigments. Explore, talk to people, and look for useful items.';
+ document.getElementById('storyLine').textContent = story.stage === 0 ? story.intro
+  : story.stage === 1 ? 'The pigments are returning. People are beginning to remember what they lost.'
+  : story.stage === 2
+   ? (story.pressPrinted ? (story.archiveOpened ? 'The rejection drawer held the artist’s last polite no. Now a struck word is in print again. The sentence they sealed is still broken, but it breathes.' : 'The press prints one struck word at a time. Ines says the sealed sentence had eleven. The gallery key may explain the rest.')
+   : (story.archiveOpened ? 'The rejection drawer held the artist’s last polite no. The city asked for less of them. They answered by leaving.' : 'The sketch pages tell a story of an artist who left before finishing their final work. The gallery key may explain why.'))
+   : (story.prismaticDye ? 'You uncovered the Dye-Maker\'s secret. The final room is open, but the path you chose has changed the city forever.' : 'The final room is open. The city is no longer asking you to be perfect.');
+ document.getElementById('inventoryLine').textContent='Health '+Math.ceil(player.health)+' · Ink '+player.ink+' · Keys '+player.keys+' · Clues '+story.clues+' · Murals '+story.murals+'/4 · Echoes '+memoryStones.filter(s=>s.lit).length+'/6 · Lanterns '+canalLanterns.filter(l=>l.lit).length+'/4 · Struck words '+story.words.length+'/5'+(story.pressPrinted?' · In print: “'+story.pressWord+'”':'')+(story.archiveOpened?' · Archive open':'')+(story.prismaticDye?' · Dye: Prismatic':'')+(story.ledger==='adjusted'?' · Ledger: adjusted':story.ledger==='erased'?' · Ledger: Entry 0001 struck':story.ledger==='closed'?' · Ledger: closed':'');
+ document.getElementById('notes').innerHTML=notes.length?notes.map(n=>'<li>'+n.replaceAll('&','&amp;').replaceAll('<','&lt;')+'</li>').join(''):'<li>Your sketchbook is empty. For now.</li>';
+}
+function drawWorld(){
+ ctx.fillStyle='#17151e';ctx.fillRect(0,0,W,H);
+ for(let x=0;x<world.w;x+=130)for(let y=0;y<world.h;y+=130){rect(x,y,128,128,((x/130+y/130)%2?'#1b1923':'#1e1b26'))}
+ for(let x=0;x<world.w;x+=260){rect(x+44,0,42,world.h,'#24212b');for(let y=30;y<world.h;y+=70)rect(x+64,y,2,28,'#514957')}
+ for(let y=0;y<world.h;y+=260){rect(0,y+45,world.w,40,'#24212b');for(let x=30;x<world.w;x+=70)rect(x,y+64,28,2,'#514957')}
+ const canalLit=canalLanterns.filter(l=>l.lit).length;
+ rect(2365,1115,185,285,canalLit>=2?'#1b3540':'#172530');
+ for(let wy=1130;wy<1390;wy+=26){line(2375,wy,2540,wy+(Math.sin(gameTime*2+wy)*3),canalLit?'#6dd9bd33':'#8ec5c922',2)}
+ for(let py=1135;py<1380;py+=48)rect(2338,py,14,14,'#4a3b33');
+ canalLanterns.forEach(l=>{
+  circle(l.x+7,l.y+7,6,l.lit?colors[l.c]:'#3b3842');
+  if(l.lit){ctx.globalAlpha=.28;circle(l.x+7,l.y+7,22,colors[l.c]);ctx.globalAlpha=1}
+ });
+ rect(2060,1735,255,135,'#221d26');
+ circle(2235,1810,24,'#0c0b12');circle(2235,1810,20,'#3c3542');
+ circle(2235,1810,14,story.bellRung?'#ffd36b':'#26222c');
+ circle(2235,1810,6,'#8c6239');
+ if(bellPulse>0){
+  ctx.globalAlpha=bellPulse*.6;ctx.strokeStyle='#ffd36b';ctx.lineWidth=3;
+  ctx.beginPath();ctx.arc(2235-camera.x,1810-camera.y,24+(1-bellPulse)*95,0,Math.PI*2);ctx.stroke();ctx.globalAlpha=1;
+ }
+ rect(400,940,55,18,'#3a322c');
+ rect(405,958,12,22,'#2a2420');
+ rect(438,958,12,22,'#2a2420');
+ rect(415,930,28,28,'#4a4038');
+ rect(418,933,22,6,'#5c5048');
+ rect(418,942,22,6,'#5c5048');
+ rect(418,951,22,5,story.archiveOpened?'#6b5a4a':'#3a322c');
+ if(story.archiveOpened){circle(430,953,2,'#c4a98a')}
+ else if(story.murals>=2||story.clues>=2||collected.size>=3){
+  ctx.globalAlpha=.35+Math.sin(gameTime*3)*.2;
+  ctx.strokeStyle='#c4a98a';ctx.lineWidth=2;
+  ctx.strokeRect(414-camera.x,929-camera.y,30,30);
+  ctx.globalAlpha=1;
+ }
+ rect(2190,712,95,48,'#2c2531');
+ rect(2196,704,83,10,'#3d3542');
+ rect(2202,724,70,10,'#4a4150');
+ rect(2248,730,30,26,'#3a322c');
+ if(story.pressPrinted)rect(2250,732,26,20,'#e9e3dc');
+ rect(2194,760,10,14,'#241f28');rect(2276,760,10,14,'#241f28');
+ rect(2190,696,26,8,story.pressPrinted?'#6b5a4a':'#8a8a92');
+ if(story.pressPrinted){
+  posters.forEach(p=>{
+   rect(p.x-4,p.y-4,42,48,'#0c0b12');
+   rect(p.x,p.y,34,40,'#e9e3dc');
+   rect(p.x+5,p.y+6,24,2,'#b7ae9f');
+   ctx.fillStyle='#ffd36b';ctx.font='bold 8px monospace';ctx.fillText(story.pressWord,p.x+3,p.y+25);
+   ctx.fillStyle='#b7ae9f';ctx.fillRect(p.x+5,p.y+31,20,2);
+  });
+ }
+ rect(520,1820,280,200,'#3a313d');
+ rect(530,1830,260,180,'#2a242b');
+ rect(520,1820,280,22,'#453b4a');rect(520,1820,22,180,'#453b4a');rect(778,1820,22,180,'#453b4a');
+ rect(520,1978,80,22,'#453b4a');rect(720,1978,80,22,'#453b4a');
+ circle(680,1960,25,'#1a1520');
+ circle(680,1960,20,story.prismaticDye?'#b28cff':'#3a3542');
+ if(story.prismaticDye){
+  ctx.globalAlpha=0.4+Math.sin(gameTime*3)*0.2;
+  circle(680,1960,30,'#ff6b8b');
+  circle(680,1960,35,'#ffd36b');
+  ctx.globalAlpha=1;
+ }
+ rect(700,1850,60,80,'#2a242b');
+ rect(705,1855,50,70,story.canvasPainted?'#b28cff':'#5a5562');
+ if(story.canvasPainted){
+  for(let i=0;i<5;i++){
+   ctx.globalAlpha=0.3;
+   ctx.strokeStyle=colors[i];
+   ctx.lineWidth=2;
+   ctx.beginPath();
+   ctx.arc(730-camera.x,1890-camera.y,15+i*5+Math.sin(gameTime*2+i)*5,0,Math.PI*2);
+   ctx.stroke();
+  }
+  ctx.globalAlpha=1;
+ }
+ /* ---- THE BUREAU OF SMALL ADJUSTMENTS ---- */
+ const bu=story.ledger;
+ rect(960,2220,560,300,'#1d1b24');
+ rect(980,2240,520,220,'#26232c');
+ rect(980,2240,24,220,'#453b4a');rect(1476,2240,24,220,'#453b4a');rect(980,2436,520,24,'#453b4a');
+ for(let i=0;i<4;i++){const cx=1030+i*140;rect(cx,2252,16,16,'#4a4352');rect(cx,2424,16,16,'#4a4352')}
+ rect(1150,2200,18,44,'#453b4a');rect(1292,2200,18,44,'#453b4a');
+ rect(1146,2194,26,8,'#5c5048');rect(1288,2194,26,8,'#5c5048');
+ circle(1159,2218,5,bu==='erased'?colors[3]:'#6b6575');
+ circle(1301,2218,5,bu==='erased'?colors[1]:'#6b6575');
+ rect(1080,2330,220,26,'#3a322c');rect(1090,2356,200,10,'#2a2420');
+ rect(1150,2322,80,16,'#6b3f46');rect(1152,2324,76,6,bu==='adjusted'?'#6f6a7a':'#8f5a5f');
+ rect(1004,2290,86,64,'#0c0b12');
+ rect(1008,2294,78,56,bu==='erased'?'#3a3430':'#d9cfc0');
+ if(bu!=='erased'){for(let i=0;i<4;i++)rect(1014,2300+i*11,64,2,'#8a7f78')}
+ rect(1330,2290,90,90,'#0c0b12');
+ if(bu==='erased'){
+  for(let i=0;i<5;i++){ctx.globalAlpha=.6;rect(1336+i*4,2296+i*4,78-i*8,78-i*8,colors[i]);ctx.globalAlpha=1}
+  ctx.globalAlpha=.35+Math.sin(gameTime*2)*.15;circle(1375,2335,64,colors[4]);ctx.globalAlpha=1;
+ } else rect(1336,2296,78,78,'#8d8574');
+ rect(1328,2288,94,4,'#5a5148');
+ for(const p of parks){rect(p.x,p.y,p.w,p.h,'#243b35');rect(p.x+8,p.y+8,p.w-16,p.h-16,'#29483c');for(let i=0;i<16;i++){let tx=p.x+20+(i*73%(p.w-40)),ty=p.y+20+(i*47%(p.h-40));circle(tx,ty,9,'#3e6b50');circle(tx-3,ty-4,4,'#648b60')}}
+ for(let i=0;i<buildings.length;i++){let [x,y,w,h]=buildings[i];rect(x+8,y+10,w,h,'#0c0b12');rect(x,y,w,h,'#37313d');rect(x+7,y+7,w-14,h-14,i%3===0?'#4b3e50':i%3===1?'#403b4c':'#47414c');rect(x+10,y+10,w-20,8,'#76617b');for(let xx=x+25;xx<x+w-15;xx+=42)for(let yy=y+35;yy<y+h-10;yy+=43){rect(xx,yy,17,21,'#252633');rect(xx+3,yy+3,11,15,(i+Math.floor(xx/42))%3===0?(collected.has((i+Math.floor(xx/42))%5)?colors[(i+Math.floor(xx/42))%5]:'#826d88'):'#5e5969')}rect(x+w/2-17,y+h-32,34,32,'#29232f');}
+ {const fx=1280,fy=1000;circle(fx,fy,34,'#0c0b12');circle(fx,fy,31,'#4a4553');circle(fx,fy,25,collected.has(2)?'#6dd9bd':'#3d5a6e');for(let k=0;k<3;k++){const t=(gameTime*.6+k/3)%1;ctx.globalAlpha=.5-t*.45;ctx.strokeStyle='#d7efff';ctx.lineWidth=2;ctx.beginPath();ctx.arc(fx-camera.x,fy-camera.y,4+t*20,0,7);ctx.stroke()}ctx.globalAlpha=1;rect(fx-3,fy-12,6,12,'#6b6575');circle(fx,fy-14+Math.sin(gameTime*4)*2,5,'#cfe9ff')}
+ for(let x=300;x<world.w;x+=390){for(let y=300;y<world.h;y+=370){circle(x,y,5,'#d9c58d');circle(x,y,2,'#fff1c4')}}
+ for(let i=0;i<10;i++){let x=200+(i*233)%2200,y=400+(i*179)%1500;rect(x,y,35,7,'#765f62');rect(x+4,y-5,4,15,'#a88c82')}
+ ctx.globalCompositeOperation='lighter';for(let x=300;x<world.w;x+=390)for(let y=300;y<world.h;y+=370){const X=x-camera.x,Y=y-camera.y;if(X<-90||Y<-90||X>W+90||Y>H+90)continue;const g=ctx.createRadialGradient(X,Y,2,X,Y,80);g.addColorStop(0,'rgba(255,225,150,.22)');g.addColorStop(1,'rgba(255,225,150,0)');ctx.fillStyle=g;ctx.fillRect(X-80,Y-80,160,160)}ctx.globalCompositeOperation='source-over';
+ memoryStones.forEach((s,idx)=>{circle(s.x,s.y,11,'#0c0b12');circle(s.x,s.y,8,s.lit?colors[(idx+1)%5]:'#474252');if(s.lit){ctx.globalAlpha=.25+Math.sin(gameTime*2.5+idx)*.1;circle(s.x,s.y,16,colors[(idx+1)%5]);ctx.globalAlpha=1}});
+ for(const m of paintMarks){circle(m.x,m.y,m.r,m.c)}
+ for(const f of effects){ctx.globalAlpha=Math.max(0,f.life/f.max)*.55;ctx.strokeStyle=f.color;ctx.lineWidth=4;ctx.beginPath();ctx.arc(f.x-camera.x,f.y-camera.y,f.r*(1-f.life/f.max+.25),0,Math.PI*2);ctx.stroke();ctx.globalAlpha=1}
+ pigments.forEach((p,i)=>{if(!collected.has(i)){let pulse=8+Math.sin(gameTime*3+i)*3;circle(p.x,p.y,pulse+7,'#ffffff15');circle(p.x,p.y,pulse,colors[i]);circle(p.x-3,p.y-3,3,'#fff7');}})
+ rect(1250,1690,160,12,'#8c6f9c');rect(1260,1702,140,70,'#292332');rect(1270,1712,120,50,'#53425f');rect(1280,1722,100,30,worldPaint?'#b28cff':'#292633');
+ if(story.ended)circle(1330,1737,5,story.fate==='seal'?'#8a8a92':'#ffd36b');
+ murals.forEach(m=>{rect(m.x-4,m.y-4,m.w+8,m.h+8,'#0c0b12');rect(m.x,m.y,m.w,m.h,'#26242b');
+  if(m.done){muralArt(m);
+   if(story.fate==='seal')rect(m.x+m.w-26,m.y+m.h-20,16,12,'#8a8a92');else{circle(m.x+m.w-16,m.y+m.h-14,4+Math.sin(gameTime*2)*.8,'#ffd36b')}}
+  else{line(m.x+14,m.y+50,m.x+60,m.y+22,'#3a3640',4);line(m.x+44,m.y+58,m.x+104,m.y+30,'#33303a',3);circle(m.x+10,m.y-14,4,colors[m.need]);if(collected.has(m.need)){ctx.globalAlpha=.3+Math.sin(gameTime*3)*.2;ctx.strokeStyle=colors[m.need];ctx.lineWidth=3;ctx.strokeRect(m.x-6-camera.x,m.y-6-camera.y,m.w+12,m.h+12);ctx.globalAlpha=1}}});
+ signs.forEach(g=>{rect(g.x-2,g.y,4,22,'#5a4a50');rect(g.x-14,g.y-12,28,18,'#d9cfc0');rect(g.x-11,g.y-9,22,2,'#8a7f78');rect(g.x-11,g.y-4,16,2,'#8a7f78')});
+ items.forEach(it=>{if(it.taken)return;let c=it.type==='key'?'#e7c56d':it.type==='tea'?'#9cc7b4':it.type==='ink'?'#9b83e8':it.type==='word'?'#e0c9a0':'#d7d0c5';circle(it.x,it.y+5,12,'#0008');circle(it.x,it.y,8,c);circle(it.x-2,it.y-2,2,'#fff9');if(it.type==='word'){ctx.fillStyle='#3a322c';ctx.font='bold 7px monospace';ctx.fillText(it.word[0],it.x-2,it.y+2)}});
+ enemies.forEach(e=>{if(!e.alive)return;const bob=Math.sin(gameTime*2+e.phase)*4;circle(e.x,e.y+18,15,'#0009');ctx.save();ctx.translate(e.x-camera.x,e.y-camera.y+bob);ctx.globalAlpha=.88;ctx.fillStyle='#2b2038';ctx.beginPath();ctx.moveTo(-14,10);ctx.quadraticCurveTo(-16,-18,0,-18);ctx.quadraticCurveTo(16,-18,14,10);for(let k=0;k<5;k++)ctx.lineTo(14-k*7,10+(k%2?3:11)+Math.sin(gameTime*5+k+e.phase)*3);ctx.closePath();ctx.fill();
+ ctx.fillStyle='#d7baff';ctx.fillRect(-7,-8,4,5);ctx.fillRect(3,-8,4,5);ctx.fillStyle='#b28cff66';ctx.beginPath();ctx.arc(0,-25+Math.sin(gameTime*3)*2,3,0,7);ctx.fill();ctx.fillStyle='#31263f';ctx.fillRect(-9,20+((gameTime*20+e.phase*9)%14),2,4);ctx.restore()});
+ npcs.forEach(n=>drawCharacter(n));
+ for(let i=0;i<12;i++){let x=250+(i*193)%2100,y=520+(i*131)%1300;line(x,y,x+25,y-9,'#6c536e',3);line(x+8,y+7,x+35,y+1,'#6c536e',2)}
+}
+function drawCharacter(n){
+ const x=n.x-camera.x,y=n.y-camera.y;
+ ctx.save();ctx.translate(x,y+Math.sin(gameTime*1.6+n.x)*1.2);
+ ctx.fillStyle='#0009';ctx.beginPath();ctx.ellipse(0,15,15,6,0,0,Math.PI*2);ctx.fill();
+ let coat=n.look===0?'#754e61':n.look===1?'#4a4a5b':n.look===2?'#557c72':n.look===3?'#425d62':n.look===4?'#55466f':n.look===5?'#5c4a3a':'#6b4a3a';
+ let skin=n.look===2?'#c58e70':'#d4a58f';
+ ctx.fillStyle='#24202b';ctx.beginPath();ctx.ellipse(0,4,12,14,0,0,Math.PI*2);ctx.fill();
+ ctx.fillStyle=coat;ctx.beginPath();ctx.moveTo(-10,1);ctx.quadraticCurveTo(-15,8,-12,18);ctx.lineTo(12,18);ctx.quadraticCurveTo(15,7,10,1);ctx.closePath();ctx.fill();
+ ctx.fillStyle='#d7c5b4';ctx.fillRect(-2,0,4,13);
+ ctx.fillStyle=skin;ctx.beginPath();ctx.ellipse(0,-9,8,10,0,0,Math.PI*2);ctx.fill();
+ ctx.fillStyle=n.look===1?'#b9b2a7':n.look===2?'#30262a':n.look===3?'#282b35':n.look===5?'#403039':'#403039';
+ ctx.beginPath();ctx.arc(0,-12,8.5,Math.PI,Math.PI*2);ctx.quadraticCurveTo(9,-7,7,-4);ctx.lineTo(5,-10);ctx.quadraticCurveTo(0,-15,-7,-8);ctx.closePath();ctx.fill();
+ ctx.fillStyle='#342b2b';ctx.fillRect(-4,-9,2,1.5);ctx.fillRect(3,-9,2,1.5);
+ ctx.strokeStyle='#9b665d';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(-2,-4);ctx.lineTo(2,-4);ctx.stroke();
+ ctx.strokeStyle=n.color;ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(-7,5);ctx.lineTo(7,12);ctx.stroke();
+ const r=n.role;ctx.lineWidth=1.5;
+ if(r==='vendor'){ctx.fillStyle='#6b4a3a';ctx.fillRect(9,8,9,8);[['#ff6b8b',11],['#ffd36b',14],['#c28aff',17]].forEach(f=>{ctx.fillStyle=f[0];ctx.beginPath();ctx.arc(f[1],6,2.5,0,7);ctx.fill()})}
+ if(r==='elder'){ctx.strokeStyle='#d7c9ff';ctx.beginPath();ctx.arc(-3.5,-9,2.8,0,7);ctx.arc(4,-9,2.8,0,7);ctx.stroke();ctx.fillStyle='#e7c56d';ctx.beginPath();ctx.arc(7,11,2.5,0,7);ctx.fill()}
+ if(r==='young'){ctx.fillStyle='#30262a';ctx.beginPath();ctx.arc(-9,-6,3.5,0,7);ctx.fill();ctx.fillStyle='#ff6b8b';ctx.fillRect(-15,14,3,3);ctx.fillStyle='#7da6ff';ctx.fillRect(-12,17,3,3)}
+ if(r==='worker'){ctx.fillStyle='#425d62';ctx.fillRect(-9,-19,18,4);ctx.fillRect(-9,-16,6,3);ctx.strokeStyle='#8c7a5a';ctx.beginPath();ctx.moveTo(14,-6);ctx.lineTo(18,17);ctx.stroke();ctx.fillStyle='#bdb7aa';ctx.fillRect(14,15,9,4)}
+ if(r==='curator'){ctx.fillStyle='#3a2d55';ctx.fillRect(-6,-28,12,11);ctx.fillRect(-11,-18,22,3);ctx.fillStyle='#b28cff';ctx.fillRect(-6,-20,12,2)}
+ if(r==='clerk'){ctx.fillStyle='#9aa0a8';ctx.beginPath();ctx.moveTo(0,2);ctx.lineTo(-5,-1);ctx.lineTo(-5,5);ctx.closePath();ctx.moveTo(0,2);ctx.lineTo(5,-1);ctx.lineTo(5,5);ctx.closePath();ctx.fill();ctx.fillStyle='#e9e3dc';ctx.fillRect(9,5,10,13);ctx.fillStyle='#8a7f78';ctx.fillRect(11,8,6,1.5);ctx.fillRect(11,12,6,1.5)}
+ if(r==='belltender'){ctx.fillStyle='#a8764c';ctx.fillRect(10,6,7,9);ctx.strokeStyle='#ffd36b';ctx.beginPath();ctx.arc(13.5,5,2.5,0,7);ctx.stroke()}
+ if(r==='boatman'){ctx.fillStyle='#3d5866';ctx.fillRect(-8,-18,16,3);ctx.strokeStyle='#9ec5cf';ctx.beginPath();ctx.moveTo(13,-8);ctx.lineTo(15,18);ctx.stroke()}
+ if(r==='archivist'){ctx.fillStyle='#5c4a3a';ctx.fillRect(9,4,11,14);ctx.fillStyle='#e9e3dc';ctx.fillRect(11,6,7,2);ctx.fillRect(11,10,7,2);ctx.fillRect(11,14,5,2);ctx.fillStyle='#c4a98a';ctx.beginPath();ctx.arc(14,3,2,0,7);ctx.fill()}
+ if(r==='typesetter'){ctx.fillStyle='#5c4a3a';ctx.fillRect(-14,4,10,12);ctx.fillStyle='#e0c9a0';for(let g=0;g<3;g++)for(let h=0;h<2;h++)ctx.fillRect(-13+h*4,5+g*4,2.5,2.5);ctx.fillStyle='#1f1a24';ctx.fillRect(9,7,9,5);ctx.fillStyle='#d9b06b';ctx.fillRect(9,6,9,1.5)}
+ if(r==='adjuster'){ctx.fillStyle='#5c4a3a';ctx.fillRect(-14,6,11,13);ctx.fillStyle='#e9e3dc';ctx.fillRect(-12,8,7,2);ctx.fillRect(-12,12,7,2);ctx.fillStyle='#8a7f78';ctx.fillRect(-12,16,5,2);ctx.strokeStyle='#c8bfae';ctx.lineWidth=1.5;ctx.beginPath();ctx.moveTo(9,10);ctx.lineTo(15,4);ctx.stroke();ctx.fillStyle='#b28cff';ctx.beginPath();ctx.arc(9,10,1.6,0,7);ctx.fill()}
+ if(r==='dyemaker'){
+  ctx.fillStyle='#d48a8a';ctx.fillRect(-12,2,24,16);
+  ctx.fillStyle='#5c4a3a';ctx.fillRect(-10,-5,20,8);
+  ctx.fillStyle='#ff6b8b';ctx.fillRect(-8,-4,4,4);
+  ctx.fillStyle='#6dd9bd';ctx.fillRect(-2,-4,4,4);
+  ctx.fillStyle='#ffd36b';ctx.fillRect(4,-4,4,4);
+ }
+ ctx.restore();
+}
+function drawPlayer(){
+ const mv=player.walk,moving=keys.w||keys.a||keys.s||keys.d||keys.arrowup||keys.arrowdown||keys.arrowleft||keys.arrowright,b=moving?Math.abs(Math.sin(mv))*2.5:Math.sin(gameTime*2)*.6,st=moving?Math.sin(mv)*4:0,fx=Math.cos(player.face),fy=Math.sin(player.face);
+ const faded=story.ledger==='adjusted';
+ ctx.save();ctx.translate(player.x-camera.x,player.y-camera.y);ctx.fillStyle='#0009';ctx.beginPath();ctx.ellipse(0,16,13,5,0,0,7);ctx.fill();
+ ctx.fillStyle='#2b2236';ctx.fillRect(-6,10,5,7+st*.4);ctx.fillRect(1,10,5,7-st*.4);ctx.translate(0,-b);
+ ctx.fillStyle=faded?'#332e3b':'#3a2d4d';ctx.fillRect(-13,-1,5,14);ctx.fillStyle=faded?'#403a4c':'#4c3b63';ctx.beginPath();ctx.moveTo(-10,-2);ctx.quadraticCurveTo(-14,8,-11,15);ctx.lineTo(11,15);ctx.quadraticCurveTo(14,7,10,-2);ctx.closePath();ctx.fill();
+ ctx.fillStyle=faded?'#6f6a7a':'#b28cff';ctx.fillRect(-8,-1,16,3);ctx.fillStyle='#e0b9a4';ctx.beginPath();ctx.ellipse(0,-9,7.5,9,0,0,7);ctx.fill();
+ ctx.fillStyle='#2a2033';ctx.beginPath();ctx.arc(0,-11,8,Math.PI,0);ctx.fill();ctx.fillRect(-8,-11,3,8);
+ ctx.fillStyle=faded?'#6f6a7a':'#b28cff';ctx.beginPath();ctx.ellipse(2,-18,9,4,-.2,0,7);ctx.fill();ctx.fillRect(1,-23,2,3);
+ ctx.fillStyle='#2b2230';ctx.fillRect(-4+fx*2,-9,2,2);ctx.fillRect(2+fx*2,-9,2,2);
+ ctx.strokeStyle='#8c6f4a';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(fx*6,6+fy*6);ctx.lineTo(fx*20,6+fy*20);ctx.stroke();ctx.fillStyle=colors[(player.selected+collected.size)%5];ctx.beginPath();ctx.arc(fx*21,6+fy*21,3,0,7);ctx.fill();ctx.restore();
+}
+function drawMap(){
+ mctx.fillStyle='#111019';mctx.fillRect(0,0,142,142);
+ let sx=142/world.w,sy=142/world.h;
+ mctx.fillStyle='#393341';buildings.forEach(b=>mctx.fillRect(b[0]*sx,b[1]*sy,b[2]*sx,b[3]*sy));
+ mctx.fillStyle='#345849';parks.forEach(p=>mctx.fillRect(p.x*sx,p.y*sy,p.w*sx,p.h*sy));
+ mctx.fillStyle='#1d3b47';mctx.fillRect(2365*sx,1115*sy,185*sx,285*sy);
+ mctx.fillStyle='#4a4352';mctx.fillRect(960*sx,2220*sy,560*sx,300*sy);
+ mctx.fillStyle='#d2b0ff';pigments.forEach((p,i)=>{if(!collected.has(i)){mctx.beginPath();mctx.arc(p.x*sx,p.y*sy,2.5,0,7);mctx.fill()}});
+ murals.forEach(m=>{mctx.fillStyle=m.done?'#ffd36b':'#6a6275';mctx.fillRect(m.x*sx,m.y*sy,5,3)});
+ memoryStones.forEach(s=>{mctx.fillStyle=s.lit?'#6dd9bd':'#524d61';mctx.fillRect(s.x*sx,s.y*sy,3,3)});
+ if(story.pressPrinted){mctx.fillStyle='#e9e3dc';posters.forEach(p=>mctx.fillRect(p.x*sx,p.y*sy,3,3))}
+ if(story.prismaticDye){mctx.fillStyle='#b28cff';mctx.fillRect(680*sx,1960*sy,4,4)}
+ if(story.ledger==='erased'){mctx.fillStyle='#ffd36b';mctx.fillRect(1375*sx,2335*sy,4,4)}
+ mctx.fillStyle='#fff';mctx.beginPath();mctx.arc(player.x*sx,player.y*sy,3,0,7);mctx.fill();
+ mctx.strokeStyle='#ffffff66';mctx.strokeRect(camera.x*sx,camera.y*sy,W*sx,H*sy);
+}
+function update(dt){
+ gameTime+=dt;
+ if(bellPulse>0)bellPulse=Math.max(0,bellPulse-dt*1.1);
+ if(player.ink<2){player.inkT=(player.inkT||0)+dt;if(player.inkT>15){player.inkT=0;player.ink++;updateHud()}}
+ if(dialogTimer>0){dialogTimer-=dt;if(dialogTimer<=0){document.getElementById('dialog').style.display='none';pending=false;solaPending=false;vatPending=false;bureauPending=false}}
+ let dx=0,dy=0;if(keys.w||keys.arrowup)dy--;if(keys.s||keys.arrowdown)dy++;if(keys.a||keys.arrowleft)dx--;if(keys.d||keys.arrowright)dx++;
+ if(dx||dy){
+  let l=Math.hypot(dx,dy);dx/=l;dy/=l;
+  let speed=(keys.shift?235:155);
+  let nx=player.x+dx*speed*dt,ny=player.y+dy*speed*dt;
+  if(!collides(nx,player.y))player.x=nx;
+  if(!collides(player.x,ny))player.y=ny;
+  player.face=Math.atan2(dy,dx);player.walk+=dt*10;
+  player.stepAcc+=speed*dt;
+  if(player.stepAcc>(keys.shift?58:72)){player.stepAcc=0;stepSound()}
+ }
+ player.x=Math.max(20,Math.min(world.w-20,player.x));player.y=Math.max(20,Math.min(world.h-20,player.y));
+ for(const e of enemies){
+  if(!e.alive)continue;
+  let d=Math.hypot(player.x-e.x,player.y-e.y);
+  if(d<260){
+   let a=Math.atan2(player.y-e.y,player.x-e.x),step=42*dt;
+   e.x+=Math.cos(a)*step;e.y+=Math.sin(a)*step;
+   if(d<25){
+    player.health=Math.max(0,player.health-8*dt);
+    if(player.health<=0){player.health=100;player.x=1280;player.y=1050;toast('You wake at the old fountain. The shadows have retreated.');}
+   }
+  }
+ }
+ effects.forEach(f=>f.life-=dt);effects=effects.filter(f=>f.life>0);
+ camera.x=Math.max(0,Math.min(world.w-W,player.x-W/2));camera.y=Math.max(0,Math.min(world.h-H,player.y-H/2));
+ paintMarks.forEach(m=>m.life-=dt);paintMarks=paintMarks.filter(m=>m.life>0);
+ document.getElementById('time').textContent=new Date(gameTime*1000).toISOString().slice(14,19);
+ document.getElementById('health').textContent='Health '+Math.ceil(player.health);
+ const pr=progress();
+ if(Math.abs(pr-Sound.lastPr)>.02){Sound.lastPr=pr;setBrightness(pr)}
+ setDistrict(districtAt(player.x,player.y));
+ audioTick();
+}
+function render(){
+ ctx.clearRect(0,0,W,H);drawWorld();drawPlayer();atmos();drawMap();
+ const near=[...npcs,...signs,...memoryStones,...items.filter(it=>!it.taken),...pigments.filter((p,i)=>!collected.has(i))].some(o=>Math.hypot(o.x-player.x,o.y-player.y)<90);
+ document.getElementById('hint').textContent=near?'Press E to talk / collect · SPACE use tool · 1–4 change tool':'Explore freely · Look for glowing pigments and people with stories.';
+}
+let last=performance.now();
+function loop(now){let dt=Math.min((now-last)/1000,.04);last=now;if(started){update(dt);render()}requestAnimationFrame(loop)}
+requestAnimationFrame(loop);
+// --- background music: put music.mp3 in the same folder as this file ---
+const MUSIC_FILE='music.mp3',MUSIC_VOLUME=.4,MUSIC_FADE_SECONDS=4;
+const bgm=new Audio(MUSIC_FILE);bgm.loop=true;bgm.preload='auto';bgm.volume=0;
+function startMusic(){
+ bgm.play().then(()=>{const t0=performance.now();(function fade(){const k=Math.min(1,(performance.now()-t0)/(MUSIC_FADE_SECONDS*1000));bgm.volume=MUSIC_VOLUME*k;if(k<1)requestAnimationFrame(fade)})()}).catch(()=>{});
+}
+document.getElementById('play').onclick=()=>{started=true;ambience();startMusic();document.getElementById('start').style.display='none';toast('The city is yours. Take your time.')};
+})();
+</script>
+</body>
+</html>
